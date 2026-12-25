@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "react-day-picker/style.css";
+
+@theme {
+  --font-sans: "Onest", ui-sans-serif, system-ui, sans-serif;
+  --color-base: #04050c;
+  --color-raised: #0b0d18;
+  --color-ink: #eef0f6;
+  --color-muted: #b9becf;
+  --color-glass: rgb(255 255 255 / 0.05);
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-cyan: #38d9f5;
+  --color-azure: #5b8cff;
+  --color-violet: #9d7bff;
+  --color-magenta: #f062c8;
+  --ease-entrance: cubic-bezier(0.2, 0, 0, 1);
+  --animate-rise: rise 0.6s var(--ease-entrance) both;
+  @keyframes rise { from { opacity: 0; transform: translateY(0.75rem); } to { opacity: 1; transform: none; } }
+}
+
+:root { color-scheme: dark; }
+body {
+  background:
+    radial-gradient(60rem 40rem at 100% -10%, rgb(157 123 255 / 0.11), transparent 70%),
+    radial-gradient(50rem 36rem at -10% 110%, rgb(56 217 245 / 0.08), transparent 70%),
+    var(--color-base);
+  background-attachment: fixed;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+.glass { background: var(--color-glass); border: 1px solid var(--color-line); backdrop-filter: blur(12px); }
+.field {
+  width: 100%; min-height: 2.75rem; border-radius: 0.9rem; border: 1px solid var(--color-line);
+  background: rgb(255 255 255 / 0.04); padding: 0.6rem 0.9rem; font-size: 0.925rem; color: var(--color-ink);
+  outline: none; transition: border-color 150ms, box-shadow 150ms;
+}
+.field:focus-visible { border-color: var(--color-azure); box-shadow: 0 0 0 3px rgb(91 140 255 / 0.3); }
+.field::placeholder { color: rgb(185 190 207 / 0.6); }
+select.field option { background: var(--color-raised); }
+:focus-visible { outline: 2px solid var(--color-azure); outline-offset: 2px; }
+.rdp-root { --rdp-accent-color: var(--color-cyan); --rdp-accent-background-color: rgb(56 217 245 / 0.15); --rdp-day-height: 2.25rem; --rdp-day-width: 2.25rem; --rdp-day_button-height: 2.1rem; --rdp-day_button-width: 2.1rem; font-size: 0.85rem; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

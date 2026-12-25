@@ -1,0 +1,21 @@
+# Free setup: Render free web service + a free Neon PostgreSQL database.
+services:
+  - type: web
+    name: worklog
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/ping
+    envVars:
+      - key: DATABASE_URL
+        sync: false        # paste the Neon connection string
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false        # first sign-in only; delete it afterwards
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: OFFICE_TIMEZONE
+        value: Asia/Kolkata
