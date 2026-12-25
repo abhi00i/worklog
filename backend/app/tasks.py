@@ -5,14 +5,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import Client, Task, TaskEvent, TaskRevision, User
+from .models import Assignment, Client, Task, TaskEvent, TaskRevision, User
 from .schemas import (ReviewIn, TaskCreate, TaskDetail, TaskOut, TaskPage, TaskUpdate,
                       VersionIn)
 from .security import audit, current_user, require_admin, require_employee
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
-CONTENT = ("client_id", "category", "description", "work_date", "minutes", "work_status",
+CONTENT = ("assignment_id", "client_id", "category", "description", "work_date", "minutes", "work_status",
            "remarks")
 SORTS = {"work_date": Task.work_date, "minutes": Task.minutes, "updated_at": Task.updated_at,
          "category": Task.category}
@@ -40,6 +40,13 @@ def check_client(db: Session, client_id: int, current: int | None = None) -> Non
     client = db.get(Client, client_id)
     if not client or (client.is_archived and client_id != current):
         raise HTTPException(422, "Select an active client")
+
+
+def check_assignment(db: Session, user: User, assignment_id: int | None) -> None:
+    if assignment_id:
+        row = db.get(Assignment, assignment_id)
+        if not row or row.employee_id != user.id:
+            raise HTTPException(422, "That assigned task is not yours")
 
 
 def snapshot(db: Session, task: Task, user: User) -> None:
@@ -118,6 +125,7 @@ def list_tasks(
 def create_task(body: TaskCreate, request: Request, db: Session = Depends(get_db),
                 user: User = Depends(require_employee)):
     check_client(db, body.client_id)
+    check_assignment(db, user, body.assignment_id)
     task = Task(employee_id=user.id, updated_by_id=user.id,
                 **body.model_dump(include=set(CONTENT)))
     db.add(task)
@@ -152,6 +160,7 @@ def update_task(task_id: int, body: TaskUpdate, request: Request,
     check_version(task, body.version)
     editable(task)
     check_client(db, body.client_id, current=task.client_id)
+    check_assignment(db, user, body.assignment_id)
     changes = body.model_dump(include=set(CONTENT))
     if any(getattr(task, k) != v for k, v in changes.items()):
         for k, v in changes.items():

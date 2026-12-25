@@ -1,7 +1,7 @@
 export type Ref = { id: number; name: string };
-export type User = { id: number; name: string; email: string; role: "employee" | "admin" };
+export type User = { id: number; name: string; user_id: string; role: "employee" | "admin" };
 export type Task = {
-  id: number; employee: Ref; client: Ref; category: string; description: string; work_date: string;
+  id: number; employee: Ref; client: Ref; assignment_id: number | null; category: string; description: string; work_date: string;
   minutes: number; work_status: string; remarks: string; review_status: string | null;
   review_comment: string | null; reviewed_by: Ref | null; reviewed_at: string | null;
   submitted_at: string | null; created_at: string; updated_at: string; version: number;
@@ -21,7 +21,27 @@ export type Dashboard = {
   daily: { date: string; hours: number; tasks: number }[];
   recent: { id: number; task_id: number; action: string; actor: string; client: string; category: string; at: string }[];
   completed?: number; pending?: number; today_tasks?: Task[]; corrections?: Task[]; queue?: Task[];
+  assignments: { total: number; completed: number; pending: number; review: number; correction: number; overdue: number };
+  reminders: CalendarItem[]; employees?: number; outstanding?: number;
+  attendance?: { present: number; absent: number; not_marked: number };
   team?: { id: number; name: string; today_minutes: number; month_minutes: number; waiting: number }[];
+};
+
+export type Assignment = {
+  id: number; employee_id: number; employee: string; client_id: number; client: string; category: string;
+  title: string; instructions: string; deadline: string; priority: string; status: string; remarks: string;
+  review_status: string | null; review_comment: string | null; cancelled: boolean; version: number;
+};
+export type CalendarItem = {
+  id: number; kind: "statutory" | "firm" | "personal" | "note" | "task"; title: string; date: string; owner: string;
+  done: boolean; editable: boolean; description?: string; remarks?: string; original?: string; day?: string; recurrence?: string;
+};
+export type Invoice = {
+  id: number; client_id: number; client: string; number: string; invoice_date: string; due_date: string;
+  amount: number; paid: number; balance: number; status: string; follow_up: string;
+  assigned_to_id: number | null; assigned_to: string | null;
+  receipts: { id: number; amount: number; note: string; received_on: string; reversed: boolean }[];
+  notes: { id: number; by: string; status: string; remarks: string; at: string }[];
 };
 
 export class ApiError extends Error {
@@ -41,7 +61,7 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     const message = Array.isArray(d)
       ? d.map((e) => `${e.loc.at(-1)}: ${e.msg}`).join(". ")
       : d ?? "The server could not be reached";
-    if (res.status === 401 && path !== "/auth/login" && path !== "/auth/me") window.location.assign("/");
+    if (res.status === 401 && path !== "/auth/login" && path !== "/auth/me" && path !== "/setup") window.location.assign("/");
     throw new ApiError(res.status, message);
   }
   return data as T;

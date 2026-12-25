@@ -10,6 +10,11 @@ import { ErrorNote, Skeleton } from "@/components/ui";
 import { api, ApiError, type User } from "@/lib/api";
 import { Dashboard } from "@/pages/Dashboard";
 import { Manage } from "@/pages/Manage";
+import { Allotment } from "@/pages/Allotment";
+import { Attendance } from "@/pages/Attendance";
+import { CalendarPage } from "@/pages/Calendar";
+import { Payments } from "@/pages/Payments";
+import { Worksheet } from "@/pages/Worksheet";
 import { Login } from "@/pages/Login";
 import { TaskDetail } from "@/pages/TaskDetail";
 import { Tasks } from "@/pages/Tasks";
@@ -28,6 +33,11 @@ function App() {
     <Layout user={user}>
       <Routes>
         <Route path="/" element={<Dashboard user={user} />} />
+        <Route path="/allotment" element={<Allotment user={user} />} />
+        <Route path="/attendance" element={<Attendance user={user} />} />
+        <Route path="/worksheet" element={<Worksheet user={user} />} />
+        <Route path="/payments" element={<Payments user={user} />} />
+        <Route path="/calendar" element={<CalendarPage user={user} />} />
         <Route path="/tasks" element={<Tasks user={user} />} />
         <Route path="/tasks/:id" element={<TaskDetail user={user} />} />
         {user.role === "admin" && <Route path="/manage" element={<Manage />} />}

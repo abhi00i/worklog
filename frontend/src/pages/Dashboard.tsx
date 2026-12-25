@@ -5,7 +5,42 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { TaskTable } from "@/components/TaskTable";
 import { Card, Empty, ErrorNote, Skeleton } from "@/components/ui";
 import { api, type Dashboard as Data, type User } from "@/lib/api";
-import { ACTIONS, hours, stamp, toDate } from "@/lib/utils";
+import { ACTIONS, day, hours, money, stamp, toDate } from "@/lib/utils";
+import { KINDS } from "@/pages/Calendar";
+
+function Overview({ d, admin }: { d: Data; admin: boolean }) {
+  const a = d.assignments;
+  const tiles: [string, string | number, string][] = [
+    ...(admin ? [["Employees", d.employees!, "/manage"], ["Present today", d.attendance!.present, "/attendance"], ["Absent today", d.attendance!.absent, "/attendance"], ["Not marked", d.attendance!.not_marked, "/attendance"]] as [string, number, string][] : []),
+    [admin ? "Tasks allotted" : "Assigned to me", a.total, "/allotment"], ["Completed", a.completed, "/allotment"], ["Pending", a.pending, "/allotment"],
+    ["Awaiting review", a.review, "/allotment"], ["Correction requests", a.correction, "/allotment"], ["Past deadline", a.overdue, "/allotment"],
+    ...(admin ? [["Outstanding payments", money(d.outstanding!), "/payments"]] as [string, string, string][] : []),
+  ];
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        {tiles.map(([label, value, to]) => (
+          <Link key={label} to={to} className="glass rounded-2xl px-4 py-3 transition hover:bg-white/8">
+            <p className="text-2xl font-medium tabular-nums">{value}</p><p className="text-sm text-muted">{label}</p>
+          </Link>
+        ))}
+      </div>
+      <Card title="Reminders and deadlines, next 14 days">
+        {d.reminders.length ? (
+          <ul className="space-y-1 text-sm">
+            {d.reminders.map((r) => (
+              <li key={`${r.kind}-${r.id}-${r.date}`}>
+                <Link to={`/calendar?date=${r.date}`} className="flex flex-wrap gap-x-3 rounded-xl px-3 py-2 hover:bg-white/8">
+                  <span className="w-28 text-muted">{day(r.date)}</span><span className="flex-1">{r.title}</span><span className="text-muted">{KINDS[r.kind]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : <Empty title="Nothing due soon" />}
+      </Card>
+    </>
+  );
+}
 
 export function Dashboard({ user }: { user: User }) {
   const q = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Data>("/dashboard"), refetchInterval: 30_000 });
@@ -15,7 +50,7 @@ export function Dashboard({ user }: { user: User }) {
   const admin = user.role === "admin";
 
   const stats = admin ? [
-    { label: "Total tasks", value: d.counts.total, icon: Layers, tone: "text-cyan", to: "/tasks" },
+    { label: "Total entries", value: d.counts.total, icon: Layers, tone: "text-cyan", to: "/tasks" },
     { label: "Pending reviews", value: d.counts.submitted, icon: Hourglass, tone: "text-azure", to: "/tasks?review_status=Submitted" },
     { label: "Approved", value: d.counts.approved, icon: CheckCircle2, tone: "text-violet", to: "/tasks?review_status=Approved" },
     { label: "Correction requests", value: d.counts.correction, icon: AlertTriangle, tone: "text-magenta", to: "/tasks?review_status=Correction+Requested" },
@@ -33,6 +68,8 @@ export function Dashboard({ user }: { user: User }) {
         <span>This month: {d.month.tasks} tasks, {hours(d.month.minutes)}</span>
         {!admin && d.counts.draft > 0 && <Link className="text-amber-200 underline underline-offset-4" to="/tasks?review_status=Draft">{d.counts.draft} not yet submitted</Link>}
       </div>
+      <Overview d={d} admin={admin} />
+      <h2 className="font-medium">Work entries</h2>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {stats.map(({ label, value, icon: Icon, tone, to }) => (
           <Link key={label} to={to} className="glass animate-rise rounded-3xl p-5 transition hover:-translate-y-0.5 hover:bg-white/8">

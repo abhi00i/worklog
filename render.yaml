@@ -9,10 +9,8 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false        # paste the Neon connection string
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false        # first sign-in only; delete it afterwards
+      - key: SETUP_CODE
+        sync: false        # 8+ characters; needed once to create the CA account
       - key: JWT_SECRET
         generateValue: true
       - key: COOKIE_SECURE

@@ -1,24 +1,31 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { api, type Lookups, type Task } from "@/lib/api";
+import { api, type Assignment, type Lookups, type Task } from "@/lib/api";
 import { Button, Combobox, DateField, Field } from "./ui";
 
-export function TaskForm({ lookups, task, onDone }: { lookups: Lookups; task?: Task; onDone: () => void }) {
+export function TaskForm({ lookups, task, date, onDone }: { lookups: Lookups; task?: Task; date?: string; onDone: () => void }) {
   const qc = useQueryClient();
   const blank = () => ({
-    client_id: String(task?.client.id ?? ""), category: task?.category ?? "", description: task?.description ?? "",
-    work_date: task?.work_date ?? lookups.today, h: String(task ? Math.floor(task.minutes / 60) : 1),
+    assignment_id: String(task?.assignment_id ?? ""), client_id: String(task?.client.id ?? ""), category: task?.category ?? "", description: task?.description ?? "",
+    work_date: task?.work_date ?? date ?? lookups.today, h: String(task ? Math.floor(task.minutes / 60) : 1),
     m: String(task ? task.minutes % 60 : 0), work_status: task?.work_status ?? "Completed", remarks: task?.remarks ?? "",
   });
   const [f, setF] = useState(blank);
   const set = (k: keyof ReturnType<typeof blank>) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const minutes = Number(f.h || 0) * 60 + Number(f.m || 0);
 
+  const assigned = useQuery({ queryKey: ["assignments"], queryFn: () => api<Assignment[]>("/assignments") });
+  const open = (assigned.data ?? []).filter((a) => !a.cancelled && (a.status !== "Completed" || String(a.id) === f.assignment_id));
+  const pick = (id: string) => {
+    const a = open.find((x) => String(x.id) === id);
+    setF((p) => ({ ...p, assignment_id: id, ...(a ? { client_id: String(a.client_id), category: a.category, description: p.description || a.title } : {}) }));
+  };
+
   const save = useMutation({
     mutationFn: (submit: boolean) => {
       const { h: _h, m: _m, ...rest } = f;
-      const body = { ...rest, client_id: Number(f.client_id), minutes, submit };
+      const body = { ...rest, assignment_id: f.assignment_id ? Number(f.assignment_id) : null, client_id: Number(f.client_id), minutes, submit };
       return task ? api<Task>(`/tasks/${task.id}`, "PUT", { ...body, version: task.version }) : api<Task>("/tasks", "POST", body);
     },
     onSuccess: (_, submit) => {
@@ -40,6 +47,14 @@ export function TaskForm({ lookups, task, onDone }: { lookups: Lookups; task?: T
 
   return (
     <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+      {open.length > 0 && (
+        <Field label="Assigned task (optional)" className="sm:col-span-2">
+          <select className="field" value={f.assignment_id} onChange={(e) => pick(e.target.value)}>
+            <option value="">Not linked to an assignment</option>
+            {open.map((a) => <option key={a.id} value={a.id}>{a.title} · {a.client}</option>)}
+          </select>
+        </Field>
+      )}
       <Field label="Client">
         <Combobox label="Client" value={f.client_id} onChange={set("client_id")} placeholder="Search client"
           options={lookups.clients.filter((c) => !c.archived || c.id === task?.client.id).map((c) => ({ value: String(c.id), label: c.name }))} />

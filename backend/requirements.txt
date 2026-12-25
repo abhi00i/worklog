@@ -10,3 +10,5 @@ tzdata
 # tests
 pytest
 httpx
+openpyxl
+reportlab

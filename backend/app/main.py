@@ -1,3 +1,4 @@
+import hmac
 import time
 from collections import defaultdict, deque
 from datetime import timedelta
@@ -9,17 +10,20 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import admin, tasks
+from . import admin, office, payments, reports, tasks
 from .config import office_today, settings
 from .db import get_db
 from .models import CATEGORIES, WORK_STATUSES, Client, Task, TaskEvent, User
-from .schemas import LoginIn, Ref, TaskOut, UserOut
+from .schemas import ChangePasswordIn, LoginIn, Ref, SetupIn, TaskOut, UserOut
 from .security import (COOKIE, DUMMY_HASH, audit, create_token, current_user, require_admin,
-                       verify_password)
+                       hasher, verify_password)
 
 app = FastAPI(title="CA Firm WorkLog", docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(tasks.router)
 app.include_router(admin.router)
+app.include_router(office.router)
+app.include_router(payments.router)
+app.include_router(reports.router)
 
 # per-process limiter: 5 failed sign-ins per email+IP in 5 minutes
 failures: dict[str, deque] = defaultdict(deque)
@@ -54,36 +58,79 @@ def health(db: Session = Depends(get_db)):
     return {"status": "ok"}
 
 
-@app.post("/api/auth/login", response_model=UserOut)
-def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    email = body.email.strip().lower()
-    key = f"{email}|{request.client.host if request.client else ''}"
-    now = time.monotonic()
-    recent = failures[key]
-    while recent and now - recent[0] > 300:
-        recent.popleft()
-    # backstop per account, in case the client address is forged behind a proxy
-    by_email = failures[email]
-    while by_email and now - by_email[0] > 300:
-        by_email.popleft()
-    if len(recent) >= 5 or len(by_email) >= 20:
-        raise HTTPException(429, "Too many attempts. Try again in a few minutes.")
-    user = db.scalar(select(User).where(User.email == email))
-    ok = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
-    if not (user and ok and user.is_active):
-        recent.append(now)
-        by_email.append(now)
-        audit(db, request, user.id if user else None, "auth.login_failed", "user",
-              user.id if user else None)
-        db.commit()
-        raise HTTPException(401, "Incorrect email or password")
-    recent.clear()
-    audit(db, request, user.id, "auth.login", "user", user.id)
-    db.commit()
+def set_session(response: Response, user: User) -> None:
     response.set_cookie(COOKIE, create_token(user), httponly=True, samesite="strict",
                         secure=settings.cookie_secure,
                         max_age=settings.jwt_expire_minutes * 60)
+
+
+@app.post("/api/auth/login", response_model=UserOut)
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    user_id = body.user_id.strip().upper()
+    key = f"{user_id}|{request.client.host if request.client else ''}"
+    now = time.monotonic()
+    for bucket in (failures[key], failures[user_id]):
+        while bucket and now - bucket[0] > 300:
+            bucket.popleft()
+    if len(failures[key]) >= 5 or len(failures[user_id]) >= 20:
+        raise HTTPException(429, "Too many attempts. Try again in a few minutes.")
+    user = db.scalar(select(User).where(User.user_id == user_id))
+    ok = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
+    if not (user and ok and user.is_active):
+        failures[key].append(now)
+        failures[user_id].append(now)
+        audit(db, request, user.id if user else None, "auth.login_failed", "user",
+              user.id if user else None)
+        db.commit()
+        raise HTTPException(401, "Incorrect User ID or password")
+    failures[key].clear()
+    audit(db, request, user.id, "auth.login", "user", user.id)
+    db.commit()
+    set_session(response, user)
     return user
+
+
+@app.get("/api/setup")
+def setup_state(db: Session = Depends(get_db)):
+    return {"needed": not db.scalar(select(func.count()).select_from(User))}
+
+
+@app.post("/api/setup", response_model=UserOut, status_code=201)
+def first_admin(body: SetupIn, request: Request, response: Response,
+                db: Session = Depends(get_db)):
+    db.execute(text("select pg_advisory_xact_lock(727001)"))  # only one setup can win
+    if db.scalar(select(func.count()).select_from(User)):
+        raise HTTPException(409, "Setup is already complete")
+    recent = failures["setup"]
+    now = time.monotonic()
+    while recent and now - recent[0] > 300:
+        recent.popleft()
+    if len(recent) >= 5:
+        raise HTTPException(429, "Too many attempts. Try again in a few minutes.")
+    if len(settings.setup_code) < 8 or not hmac.compare_digest(
+            body.code.encode(), settings.setup_code.encode()):
+        recent.append(now)
+        raise HTTPException(403, "Wrong setup code (set SETUP_CODE on the server)")
+    user = User(user_id=body.user_id.upper(), name=body.name, role="admin",
+                password_hash=hasher.hash(body.password))
+    db.add(user)
+    db.flush()
+    audit(db, request, user.id, "setup.first_admin", "user", user.id)
+    db.commit()
+    set_session(response, user)
+    return user
+
+
+@app.post("/api/auth/password", status_code=204)
+def change_password(body: ChangePasswordIn, request: Request, response: Response,
+                    db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not verify_password(user.password_hash, body.current):
+        raise HTTPException(422, "Current password is wrong")
+    user.password_hash = hasher.hash(body.password)
+    user.token_version += 1
+    audit(db, request, user.id, "auth.password_changed", "user", user.id)
+    db.commit()
+    set_session(response, user)
 
 
 @app.post("/api/auth/logout", status_code=204)
@@ -183,6 +230,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(current_user))
                                     Task.work_date >= month)["minutes"],
             "waiting": counts(db, Task.employee_id == e.id)["submitted"],
         } for e in team]
+    data.update(office.overview(db, user, today))
     return data
 
 

@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     jwt_expire_minutes: int = 480
     cookie_secure: bool = False
+    setup_code: str = ""
     office_timezone: str = "Asia/Kolkata"
 
     @field_validator("database_url")

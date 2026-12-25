@@ -42,6 +42,13 @@ export function Card({ title, action, className, children }: { title?: string; a
 }
 
 const TONES: Record<string, string> = {
+  Paid: "border-cyan/40 bg-cyan/10 text-cyan-200",
+  Overdue: "border-magenta/40 bg-magenta/10 text-pink-200",
+  "Partially Paid": "border-violet/40 bg-violet/10 text-violet-200",
+  Unpaid: "border-amber-300/30 bg-amber-300/10 text-amber-200",
+  Urgent: "border-magenta/40 bg-magenta/10 text-pink-200",
+  High: "border-amber-300/30 bg-amber-300/10 text-amber-200",
+  Medium: "border-azure/40 bg-azure/15 text-blue-200",
   Approved: "border-cyan/40 bg-cyan/10 text-cyan-200",
   Submitted: "border-azure/40 bg-azure/15 text-blue-200",
   "Correction Requested": "border-magenta/40 bg-magenta/10 text-pink-200",

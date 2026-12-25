@@ -24,6 +24,7 @@ WORK = {
     "Audit": "Vouched purchase invoices for the sample period",
     "Scanning": "Scanned and indexed supporting documents",
     "Data Entry": "Entered sales register into the accounting software",
+    "Certifications": "Prepared certificate workings",
     "Other": "Coordinated pending documents with the client",
 }
 CLIENTS = ["Demo Aurora Traders", "Demo Bluepeak Engineering", "Demo Cedar Foods LLP",
@@ -41,9 +42,9 @@ def main() -> None:
         if db.scalar(select(func.count()).select_from(User)):
             sys.exit("Database already has users; refusing to add demo data")
         pw = hasher.hash(password)
-        admin = User(name="Demo CA Admin", email="ca@demo.local", role="admin", password_hash=pw)
-        staff = [User(name=f"Demo {n}", email=f"{n.lower()}@demo.local", role="employee",
-                      password_hash=pw) for n in ("Asha", "Rohan", "Meera", "Kabir", "Neha")]
+        admin = User(name="Demo CA Admin", user_id="CAADMIN01", role="admin", password_hash=pw)
+        staff = [User(name=f"Demo {n}", user_id=f"EMP{i:03}", role="employee",
+                      password_hash=pw) for i, n in enumerate(("Asha", "Rohan", "Meera", "Kabir", "Neha"), 1)]
         clients = [Client(name=n) for n in CLIENTS]
         db.add_all([admin, *staff, *clients])
         db.flush()
@@ -78,7 +79,7 @@ def main() -> None:
                                "approved" if approved else "correction_requested",
                                task.review_comment)
         db.commit()
-        print("Demo data created. Sign in as ca@demo.local or asha@demo.local")
+        print("Demo data created. Sign in as CAADMIN01 or EMP001")
 
 
 if __name__ == "__main__":

@@ -84,7 +84,7 @@ def test_auth(login):
     assert replay.get("/api/auth/me").status_code == 401
     bare = TestClient(app)
     assert bare.post("/api/auth/login", json={}).status_code == 403  # CSRF header
-    bad = {"email": "emp@t.local", "password": "wrong"}
+    bad = {"user_id": "EMP01", "password": "wrong"}
     head = {"X-Requested-With": "worklog"}
     codes = [bare.post("/api/auth/login", json=bad, headers=head).status_code
              for _ in range(6)]
@@ -103,7 +103,7 @@ def test_database_refuses_to_destroy_history(login, sql):
 
 def test_admin_manages_team_and_clients(login):
     ca, emp = login("ca"), login("emp")
-    new = {"name": "New Person", "email": "New@t.local", "password": "long-enough-1"}
+    new = {"name": "New Person", "user_id": "emp009", "password": "long-enough-1"}
     assert emp.post("/api/employees", json=new).status_code == 403
     assert emp.get("/api/employees").status_code == 403
     assert emp.post("/api/clients", json={"names": ["X"]}).status_code == 403

@@ -15,14 +15,14 @@ class Out(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str = Field(max_length=200)
+    user_id: str = Field(max_length=30)
     password: str = Field(min_length=1, max_length=200)
 
 
 class UserOut(Out):
     id: int
     name: str
-    email: str
+    user_id: str
     role: str
 
 
@@ -35,6 +35,7 @@ class TaskIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     client_id: int
+    assignment_id: int | None = None
     category: Category
     description: str = Field(min_length=3, max_length=4000)
     work_date: date
@@ -76,6 +77,7 @@ class TaskOut(Out):
     id: int
     employee: Ref
     client: Ref
+    assignment_id: int | None
     category: str
     description: str
     work_date: date
@@ -116,3 +118,19 @@ class TaskDetail(TaskOut):
 class TaskPage(BaseModel):
     items: list[TaskOut]
     total: int
+
+
+USER_ID = r"^[A-Za-z0-9._-]{3,30}$"
+
+
+class SetupIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    code: str = Field(max_length=200)
+    user_id: str = Field(pattern=USER_ID)
+    name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=10, max_length=200)
+
+
+class ChangePasswordIn(BaseModel):
+    current: str = Field(max_length=200)
+    password: str = Field(min_length=10, max_length=200)

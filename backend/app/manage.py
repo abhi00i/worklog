@@ -1,6 +1,6 @@
 """Office administration until the Phase 2 screens exist.
 
-python -m app.manage create-user --role admin --name "A. Sharma" --email ca@firm.in
+python -m app.manage create-user --role admin --name "A. Sharma" --user-id CAADMIN01
 python -m app.manage add-client "Client name"
 python -m app.manage add-clients          (paste one name per line, then Ctrl+D)
 """
@@ -21,7 +21,7 @@ def main() -> None:
     u = sub.add_parser("create-user")
     u.add_argument("--role", choices=ROLES, required=True)
     u.add_argument("--name", required=True)
-    u.add_argument("--email", required=True)
+    u.add_argument("--user-id", required=True)
     c = sub.add_parser("add-client")
     c.add_argument("name")
     sub.add_parser("add-clients")
@@ -42,13 +42,13 @@ def main() -> None:
             print(f"Added {len(new)}, skipped {len(names) - len(new)} already present")
             return
         if args.cmd == "create-user":
-            email = args.email.strip().lower()
-            if db.scalar(select(User).where(User.email == email)):
-                sys.exit("That email already exists")
+            user_id = args.user_id.strip().upper()
+            if db.scalar(select(User).where(User.user_id == user_id)):
+                sys.exit("That User ID already exists")
             password = getpass.getpass("Password (min 10 characters): ")
             if len(password) < 10 or password != getpass.getpass("Repeat password: "):
                 sys.exit("Passwords must match and be at least 10 characters")
-            row = User(email=email, name=args.name, role=args.role,
+            row = User(user_id=user_id, name=args.name, role=args.role,
                        password_hash=hasher.hash(password))
         else:
             row = Client(name=args.name.strip())

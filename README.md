@@ -58,8 +58,8 @@ Sign in as `ca@demo.local` (CA) or `asha@demo.local` (employee).
 
 **For real use**, start from a fresh database, not the demo one:
 
-    python -m app.manage create-user --role admin --name "CA name" --email ca@yourfirm.in
-    python -m app.manage create-user --role employee --name "Staff name" --email staff@yourfirm.in
+    python -m app.manage create-user --role admin --name "CA name" --user-id CAADMIN01
+    python -m app.manage create-user --role employee --name "Staff name" --user-id EMP001
     python -m app.manage add-client "Client name"
 
 ## Tests

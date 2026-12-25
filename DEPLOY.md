@@ -1,40 +1,44 @@
-# Put WorkLog online for free
+# WorkLog: switch the live app to the new version
 
-App on Render's free plan, database on Neon's free plan. No card should be asked for.
-If either site asks for payment, stop and check before entering anything.
+Your old database stays untouched. It is your backup.
 
-## 1. Database (neon.com)
-1. Sign up, create a project, region **Singapore**.
-2. Press **Connect**, turn connection pooling **off**, and copy the connection string.
-   It is a secret: never put it in the code or send it in chat.
+## 1. New empty database (neon.com)
+New project, region **Singapore**. Press **Connect**, turn pooling **off**, copy the string.
+Do not send it in chat.
 
-## 2. Code (github.com)
-1. New repository, **Private**.
-2. Unzip `worklog-deploy.zip` and upload everything **inside** the `worklog` folder.
-   `render.yaml`, `Dockerfile` and the `.github` folder must be at the top level.
-   `.github` may be hidden: turn on hidden files. If it does not upload, use
-   **Add file > Create new file**, name it `.github/workflows/backup.yml`, and paste its contents.
+## 2. Settings (render.com > worklog > Environment)
+- `DATABASE_URL`: paste the **new** string. Choose **Save only**.
+- Add `SETUP_CODE`: any secret of 8+ characters. Choose **Save only**.
+- Delete `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
-## 3. App (render.com)
-1. Sign up with GitHub. **New > Blueprint**, choose the repository.
-2. Enter: `DATABASE_URL` (the Neon string), `ADMIN_EMAIL` (CA's email),
-   `ADMIN_PASSWORD` (10+ characters).
-3. **Apply**, wait for **Live**, open the address and sign in.
-4. Delete `ADMIN_PASSWORD` under the service's **Environment**.
-5. In the app open **Team and clients**: add each employee, then paste the client list.
+## 3. Code (github.com)
+Unzip `worklog-v2.zip`. Repository > **Add file > Upload files**, drag in everything **inside**
+the `worklog` folder, then **Commit**. Render redeploys by itself. If it does not, press
+**Manual Deploy > Deploy latest commit**.
+Delete the old file `backend/app/bootstrap.py` in GitHub (it is no longer used).
 
-## 4. Daily backups
-1. GitHub repository > **Settings > Secrets and variables > Actions**. Add `DATABASE_URL`
-   (the same Neon string) and `BACKUP_PASSPHRASE` (long; keep a copy on paper, because
-   backups cannot be opened without it).
-2. **Actions > Database backup > Run workflow**. It must finish with a green tick.
-3. Backups are kept 30 days. On the 1st of each month download one and keep it in the office.
-4. Test a restore once, into a new empty Neon database (needs PostgreSQL 18 tools and GnuPG):
+## 4. First sign-in
+Open the app. It shows **First-time setup**. Enter the setup code, your name, User ID
+(for example CAADMIN01) and password. The setup screen then closes for good.
+Under **Team and settings** set the reporting time, add employees (EMP001, EMP002) and clients.
 
-       gpg -o db.dump -d worklog-DATE.dump.gpg
-       pg_restore --no-owner -d "NEW_DATABASE_STRING" db.dump
+## 5. Backups (do not skip)
+1. GitHub > **Add file > Create new file**, name it `.github/workflows/backup.yml`,
+   paste the contents of the `backup.yml` file, commit.
+2. **Settings > Secrets and variables > Actions**: add `DATABASE_URL` (new string) and
+   `BACKUP_PASSPHRASE` (long; write it on paper, backups cannot be opened without it).
+3. **Actions > Database backup > Run workflow**. Wait for the green tick.
+
+The repository must be **Private**. Daily copies are kept 30 days, monthly copies 12 months.
+
+## Restore (test once, into a new empty Neon database)
+Needs PostgreSQL 18 tools and GnuPG:
+
+    gpg -o db.dump -d worklog-DATE.dump.gpg
+    pg_restore --no-owner -d "NEW_DATABASE_STRING" db.dump
+
+Then put that string in `DATABASE_URL` on Render.
 
 ## Limits of free hosting
-- The app sleeps after 15 minutes without use; the next visit takes about a minute.
-- Neon free: 1 GB storage, and point-in-time restore of only about 6 hours.
-- Free plans can change. The daily backup is your protection.
+The app sleeps after 15 idle minutes (first visit then takes about a minute). Neon free gives
+1 GB and only about 6 hours of point-in-time restore. The backups above are your protection.

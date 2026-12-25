@@ -29,7 +29,7 @@ def fresh_db():
     with SessionLocal() as db:
         pw = hasher.hash(PASSWORD)
         for name, role in (("ca", "admin"), ("emp", "employee"), ("other", "employee")):
-            db.add(User(name=name, email=f"{name}@t.local", role=role, password_hash=pw))
+            db.add(User(name=name, user_id=name.upper() + "01", role=role, password_hash=pw))
         db.add(Client(name="Test Client"))
         db.commit()
 
@@ -38,7 +38,7 @@ def fresh_db():
 def login():
     def _login(name):
         c = TestClient(app, headers={"X-Requested-With": "worklog"})
-        r = c.post("/api/auth/login", json={"email": f"{name}@t.local", "password": PASSWORD})
+        r = c.post("/api/auth/login", json={"user_id": f"{name}01", "password": PASSWORD})
         assert r.status_code == 200, r.text
         return c
     return _login

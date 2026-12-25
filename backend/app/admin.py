@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api", tags=["admin"], dependencies=[Depends(require_
 class EmployeeIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=2, max_length=120)
-    email: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    user_id: str = Field(pattern=r"^[A-Za-z0-9._-]{3,30}$")
     password: str = Field(min_length=10, max_length=200)
 
 
@@ -39,16 +39,16 @@ def employee(db: Session, user_id: int) -> User:
 @router.get("/employees")
 def list_employees(db: Session = Depends(get_db)):
     rows = db.scalars(select(User).where(User.role == "employee").order_by(User.name)).all()
-    return [{"id": u.id, "name": u.name, "email": u.email, "active": u.is_active} for u in rows]
+    return [{"id": u.id, "name": u.name, "user_id": u.user_id, "active": u.is_active} for u in rows]
 
 
 @router.post("/employees", status_code=201)
 def add_employee(body: EmployeeIn, request: Request, db: Session = Depends(get_db),
                  admin: User = Depends(require_admin)):
-    email = body.email.lower()
-    if db.scalar(select(User).where(User.email == email)):
-        raise HTTPException(409, "That email already has an account")
-    row = User(name=body.name, email=email, role="employee",
+    user_id = body.user_id.upper()
+    if db.scalar(select(User).where(User.user_id == user_id)):
+        raise HTTPException(409, "That User ID is already taken")
+    row = User(name=body.name, user_id=user_id, role="employee",
                password_hash=hasher.hash(body.password))
     db.add(row)
     db.flush()
