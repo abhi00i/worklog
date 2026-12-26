@@ -107,6 +107,11 @@ with sync_playwright() as p:
     talk("TDS for Cedar tomorrow", "Asha", "yes")
     expect(pg.get_by_text("Task assigned", exact=True)).to_be_visible()
     assert total() == before + 1
+    expect(pg.get_by_role("dialog")).to_have_count(0, timeout=10000)
+    talk()  # silence: the app must give up safely, offering only the Speak button
+    expect(pg.get_by_role("button", name="Speak", exact=True)).to_be_visible(timeout=40000)
+    assert pg.get_by_role("button", name="Assign task").count() == 0 and total() == before + 1
+    pg.screenshot(path=f"{S}/14-voice-retry.png")
     print("spoken:", pg.evaluate("window.spoken"))
     br.close()
 print("VOICE OK; page errors:", errors)

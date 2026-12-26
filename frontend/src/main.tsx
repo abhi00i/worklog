@@ -56,7 +56,7 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={client}>
       <BrowserRouter>
         <App />
-        <Toaster theme="dark" position="top-center" richColors />
+        <Toaster theme="dark" position="top-center" offset={{ top: 110 }} mobileOffset={{ top: 110 }} richColors />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
