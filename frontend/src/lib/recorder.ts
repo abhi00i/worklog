@@ -38,7 +38,8 @@ export async function openMic(onLevel: (v: number) => void) {
       rec.ondataavailable = (e) => chunks.push(e.data);
       // A soft voice must not be thrown away: the task is sent if there was any sound, and the speech
       // service decides. A level of exactly 0 means the meter is not working. Yes/no needs clear speech.
-      rec.onstop = () => done(spoke || max === 0 || (!confirm && max > 0.004) ? new Blob(chunks, { type: rec.mimeType }) : null);
+      rec.onstop = () => done(spoke || max === 0 || max > (confirm ? 0.012 : 0.004) ? new Blob(chunks, { type: rec.mimeType }) : null);
+      context.resume().catch(() => {}); // phones may pause it while the app is talking
       rec.start();
       onReady();
       guard = setTimeout(finish, 12000);
@@ -49,9 +50,9 @@ export async function openMic(onLevel: (v: number) => void) {
         if (recent.length > 30) recent.shift();
         // the quietest recent moment is the room noise; speech has to stand clear of it
         const speaking = v > Math.max(0.008, Math.min(...recent) * 2.2, peak * 0.25);
-        if (speaking) { loud += 100; silent = 0; peak = Math.max(peak, v); if (loud >= 200) spoke = true; }
+        if (speaking) { loud += 100; silent = 0; peak = Math.max(peak, v); spoke = loud >= 100; /* a quick "yes" may be a single sample */ }
         else silent += 100;
-        if ((spoke && silent >= 1300) || (!spoke && time >= 7000)) finish();
+        if ((spoke && silent >= (confirm ? 900 : 1300)) || (!spoke && time >= 7000)) finish();
       };
     }),
     close: () => {

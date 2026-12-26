@@ -13,16 +13,16 @@ type Recognition = { lang: string; interimResults: boolean; start(): void; stop(
 const Speech = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
 const SAY = {
-  "en-IN": { ask: "Tell me the task.", employee: "Which employee?", client: "Which client?", category: "What type of work?", deadline: "By which date?", task: (t: Summary) => `${t.category} for ${t.client}, to ${t.who}, due ${t.due}, ${t.priority} priority. Say yes to assign, or no to cancel.`, done: "Task assigned.", no: "Cancelled. Nothing was assigned.", again: "Please say yes or no.", stop: "I could not understand. Nothing was assigned." },
-  "hi-IN": { ask: "काम बताइए।", employee: "किस कर्मचारी को?", client: "कौन सा क्लाइंट?", category: "किस तरह का काम?", deadline: "कब तक?", task: (t: Summary) => `${t.client} का ${t.category}, ${t.who} को, ${t.due} तक, ${t.priority} priority. असाइन करने के लिए हाँ कहें, रद्द करने के लिए नहीं।`, done: "काम असाइन हो गया।", no: "रद्द किया। कुछ असाइन नहीं हुआ।", again: "हाँ या नहीं कहिए।", stop: "समझ नहीं आया। कुछ असाइन नहीं हुआ।" },
-  "mr-IN": { ask: "काम सांगा.", employee: "कोणत्या कर्मचाऱ्याला?", client: "कोणता क्लायंट?", category: "कोणत्या प्रकारचे काम?", deadline: "कधीपर्यंत?", task: (t: Summary) => `${t.client} चे ${t.category}, ${t.who} यांना, ${t.due} पर्यंत, ${t.priority} priority. असाइन करण्यासाठी हो म्हणा, रद्द करण्यासाठी नाही म्हणा.`, done: "काम असाइन झाले.", no: "रद्द केले. काहीही असाइन झाले नाही.", again: "हो किंवा नाही म्हणा.", stop: "समजले नाही. काहीही असाइन झाले नाही." },
+  "en-IN": { ask: "Tell me the task.", employee: "Which employee?", client: "Which client?", category: "What type of work?", deadline: "By which date?", task: (t: Summary) => `${t.category} for ${t.client}, to ${t.who}, by ${t.due}${t.priority}. Yes or no?`, done: "Task assigned.", no: "Cancelled. Nothing was assigned.", again: "Please say yes or no.", stop: "I could not understand. Nothing was assigned." },
+  "hi-IN": { ask: "काम बताइए।", employee: "किस कर्मचारी को?", client: "कौन सा क्लाइंट?", category: "किस तरह का काम?", deadline: "कब तक?", task: (t: Summary) => `${t.client} का ${t.category}, ${t.who} को, ${t.due} तक${t.priority}. हाँ या नहीं?`, done: "काम असाइन हो गया।", no: "रद्द किया। कुछ असाइन नहीं हुआ।", again: "हाँ या नहीं कहिए।", stop: "समझ नहीं आया। कुछ असाइन नहीं हुआ।" },
+  "mr-IN": { ask: "काम सांगा.", employee: "कोणत्या कर्मचाऱ्याला?", client: "कोणता क्लायंट?", category: "कोणत्या प्रकारचे काम?", deadline: "कधीपर्यंत?", task: (t: Summary) => `${t.client} चे ${t.category}, ${t.who} यांना, ${t.due} पर्यंत${t.priority}. हो की नाही?`, done: "काम असाइन झाले.", no: "रद्द केले. काहीही असाइन झाले नाही.", again: "हो किंवा नाही म्हणा.", stop: "समजले नाही. काहीही असाइन झाले नाही." },
 };
 type Lang = keyof typeof SAY;
 type Summary = { category: string; client: string; who: string; due: string; priority: string };
 
 // Only a plain, whole "yes" assigns. Anything containing a "no", or anything else, does not.
 const NO = ["no", "nahi", "nahin", "nako", "cancel", "stop", "not", "dont", "नहीं", "नही", "नाही", "नको", "रद्द", "नो", "मत"];
-const YES = ["yes", "yeah", "yep", "confirm", "haan", "han", "ha", "ho", "hoy", "हाँ", "हां", "हा", "हो", "होय", "यस", "येस", "कन्फर्म"];
+const YES = ["yes", "yeah", "yep", "yup", "ya", "sure", "correct", "right", "confirm", "haan", "han", "ha", "ho", "hoy", "हाँ", "हां", "हा", "हो", "होय", "यस", "येस", "कन्फर्म"];
 const FILLER = ["ok", "okay", "assign", "it", "please", "kar", "karo", "kara", "de", "do", "dya", "ji", "करो", "करा", "दो", "द्या", "जी", "असाइन", "ओके"];
 export function answer(said: string): "yes" | "no" | "unclear" {
   const w = said.toLowerCase().replace(/'/g, "").split(/[^a-z\u0900-\u097f]+/).filter(Boolean);
@@ -63,7 +63,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     const timer = setInterval(() => {
       waited += 200;
       if (speechSynthesis.speaking) { started = true; quiet = 0; } else quiet += 200;
-      if ((started && quiet >= 400) || (!started && waited >= 2500) || waited >= 3000 + text.length * 110) finish();
+      if ((started && quiet >= 400) || (!started && waited >= 2500) || waited >= 1500 + text.length * 90) finish();
     }, 200);
     u.onend = u.onerror = finish;
     speechSynthesis.speak(u);
@@ -138,7 +138,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   };
   const release = () => { mic.current?.then((m) => m.close(), () => {}); mic.current = null; setLevel(0); };
 
-  const understand = (text: string) => api<Draft>("/voice/draft", "POST", { text: text.slice(0, 500) });
+  const understand = (text: string, expect = "") => api<Draft>("/voice/draft", "POST", { text: text.slice(0, 500), expect });
   const gaps = (d: Draft) => ([["employee", d.employee_ids.length], ["client", d.client_id], ["category", d.category], ["deadline", d.deadline]] as const).filter(([, v]) => !v).map(([k]) => k);
 
   async function converse(l: Lang) {
@@ -160,7 +160,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
           show();
           const reply = await ask(t[field]);
           if (reply.length < 2) continue;
-          const more = await step(understand(reply));
+          const more = await step(understand(reply, field));
           if (field === "employee") d.employee_ids = more.employee_ids;
           else if (field === "client") d.client_id = more.client_id;
           else if (field === "category") d.category = more.category;
@@ -174,7 +174,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
       show();
       if (gaps(d).length) { await say(t.stop, l); return; }
       const who = lookups.employees.filter((e) => d.employee_ids.includes(e.id)).map((e) => e.name).join(", ");
-      await step(say(t.task({ category: d.category!, client: client!, who, due: day(d.deadline!), priority: d.priority }), l));
+      await step(say(t.task({ category: d.category!, client: client!, who, due: day(d.deadline!).replace(/ \d{4}$/, ""), priority: d.priority === "Medium" ? "" : `, ${d.priority}` }), l));
       let reply = answer(await step(hear(l, true)));
       for (let tries = 0; reply === "unclear" && tries < 2; tries++) reply = answer(await ask(t.again, true));
       if (reply === "no") { await say(t.no, l); if (live()) close(); return; }

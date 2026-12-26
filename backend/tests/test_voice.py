@@ -59,3 +59,13 @@ def test_transcribe_is_admin_only_and_never_hints_a_yes(login, monkeypatch):
     monkeypatch.setattr(voice, "_send", lambda *a: {"text": "yes", "segments": [{"no_speech_prob": 0.9}]})
     assert ca.post("/api/voice/transcribe", content=b"x", headers=wav).json() == {"text": ""}
     assert ca.post("/api/voice/transcribe", content=b"x" * 2_100_000, headers=wav).status_code == 413
+
+
+def test_short_answers_to_questions():
+    ask = lambda text, what: understand(text, STAFF, CLIENTS, TODAY, what)
+    assert ask("Aasha.", "employee")["employee_ids"] == [2]
+    assert ask("Patil", "employee")["employee_ids"] == []  # two people: still not guessed
+    assert ask("Sharmaa", "client")["client_id"] == 10
+    assert ask("Cedar", "client")["client_id"] is None
+    assert ask("28th", "deadline")["deadline"] == date(2026, 12, 28)
+    assert ask("5", "deadline")["deadline"] == date(2027, 1, 5)

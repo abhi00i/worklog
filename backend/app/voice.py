@@ -132,14 +132,43 @@ def find_date(text: str, today: date) -> date | None:
     return None
 
 
-def understand(text: str, employees: list, clients: list, today: date) -> dict:
+def closest(rows: list, spoken: list[str]) -> int | None:
+    """For an answer to "which employee / client?": the one clearly nearest name, even if the
+    speech service misspelt it. It is read back and needs a yes before anything is assigned."""
+    def score(row):
+        parts = [x for x in words(row.name) if x not in _GENERIC] or words(row.name)
+        return max((SequenceMatcher(None, _skeleton(p) if len(_skeleton(p)) > 2 else p,
+                                    _skeleton(w) if len(_skeleton(p)) > 2 else w).ratio()
+                    for p in parts for w in spoken), default=0)
+    ranked = sorted(((score(r), r.id) for r in rows), reverse=True)
+    if ranked and ranked[0][0] >= 0.66 and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= 0.15):
+        return ranked[0][1]
+    return None
+
+
+def understand(text: str, employees: list, clients: list, today: date,
+               expect: str = "") -> dict:
     spoken = words(text)
     who, who_unclear = match_people(employees, spoken)
     client_id, client_unclear = match_client(clients, spoken)
+    if expect == "employee" and not who and not who_unclear:
+        who = [x for x in [closest(employees, spoken)] if x]
+    if expect == "client" and not client_id and not client_unclear:
+        client_id = closest(clients, spoken)
     low = text.lower().translate(_DEVA_DIGITS)
     category = next((c for c, p in _CATEGORY if re.search(p, low)), None)
     priority = next((v for v, p in _PRIORITY if re.search(p, low)), "Medium")
     deadline = find_date(text, today)
+    if expect == "deadline" and not deadline:  # "by which date?" "28th"
+        m = re.fullmatch(r"\D{0,12}?(\d{1,2})(?:st|nd|rd|th)?\D{0,12}", low.strip())
+        if m:
+            try:
+                deadline = today.replace(day=int(m.group(1)))
+                if deadline < today:
+                    nxt = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+                    deadline = nxt.replace(day=int(m.group(1)))
+            except ValueError:
+                deadline = None
     client = next((c.name for c in clients if c.id == client_id), None)
     title = " for ".join(x for x in (category, client) if x) or text[:200]
     missing = []
@@ -155,6 +184,7 @@ def understand(text: str, employees: list, clients: list, today: date) -> dict:
 
 class SpokenIn(In):
     text: str = Field(min_length=2, max_length=500)
+    expect: str = Field(default="", max_length=10)
 
 
 @router.post("/draft")
@@ -162,7 +192,7 @@ def draft(body: SpokenIn, db: Session = Depends(get_db), admin: User = Depends(r
     return understand(body.text,
                       db.scalars(select(User).where(User.role == "employee", User.is_active)).all(),
                       db.scalars(select(Client).where(~Client.is_archived)).all(),
-                      office_today())
+                      office_today(), body.expect)
 
 
 GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
