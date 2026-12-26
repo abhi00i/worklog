@@ -100,7 +100,7 @@ with sync_playwright() as p:
         pg.evaluate("l => { window.said = l; window.spoken = [] }", list(lines)); speak.click()
     before = total()
     for reply in (["no"], ["not now yes"], ["what", "maybe"]):
-        talk("Asha TDS for Cedar tomorrow urgent", *reply)
+        talk("Asha TDS for Cedar tomorrow", *reply)
         pg.wait_for_function("window.spoken.length >= 2"); pg.wait_for_timeout(900)
         assert total() == before, reply
         if pg.get_by_role("button", name="Close").is_visible(): pg.get_by_role("button", name="Close").click()

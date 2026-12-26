@@ -13,12 +13,12 @@ CLIENTS = [N(id=10, name="Sharma Traders Pvt Ltd"), N(id=11, name="Cedar Foods L
 
 @pytest.mark.parametrize("text,who,client,category,day,priority", [
     ("Assign GST return of Sharma Traders to Rahul, due tomorrow, urgent",
-     [1], 10, "GST", date(2026, 12, 27), "Urgent"),
+     [1], 10, "GST", date(2026, 12, 27), "Medium"),
     ("Asha ko Cedar Foods ka TDS kal tak karna hai", [2], 11, "TDS", date(2026, 12, 27), "Medium"),
     ("राहुलला शर्मा ट्रेडर्सचे जीएसटी रिटर्न उद्या करायला सांगा",
      [1], 10, "GST", date(2026, 12, 27), "Medium"),
     ("Sneha GSTR 3B for Cedar Motors by 5th January high priority",
-     [3], 12, "GSTR-3B", date(2027, 1, 5), "High"),
+     [3], 12, "GSTR-3B", date(2027, 1, 5), "Medium"),
     ("Rahul and Asha audit of Sharma on Monday", [1, 2], 10, "Audit", date(2026, 12, 28), "Medium"),
 ])
 def test_understands(text, who, client, category, day, priority):
@@ -29,8 +29,8 @@ def test_understands(text, who, client, category, day, priority):
 
 def test_never_guesses_between_people_or_clients():
     d = understand("Patil do the Cedar accounting", STAFF, CLIENTS, TODAY)
-    assert d["employee_ids"] == [] and d["client_id"] is None and d["deadline"] is None
-    assert len(d["missing"]) == 3
+    assert d["employee_ids"] == [] and d["client_id"] is None and d["deadline"] == TODAY
+    assert len(d["missing"]) == 2
 
 
 def test_only_admin_and_nothing_is_saved(login):
@@ -67,5 +67,3 @@ def test_short_answers_to_questions():
     assert ask("Patil", "employee")["employee_ids"] == []  # two people: still not guessed
     assert ask("Sharmaa", "client")["client_id"] == 10
     assert ask("Cedar", "client")["client_id"] is None
-    assert ask("28th", "deadline")["deadline"] == date(2026, 12, 28)
-    assert ask("5", "deadline")["deadline"] == date(2027, 1, 5)

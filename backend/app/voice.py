@@ -33,11 +33,6 @@ _CATEGORY = (
     ("Data Entry", r"data\s*entry|डेटा\s*एंट्री"),
     ("Certifications", r"certificat|सर्टिफिक|प्रमाणपत्र"),
 )
-_PRIORITY = (
-    ("Urgent", r"urgent|asap|immediately|तातडी|अर्जंट|अर्जेंट|तुरंत|लगेच|jaldi|lagech"),
-    ("High", r"high\s*priority|important|महत्त?्?वाच|ज़रूरी|जरूरी|zaroori"),
-    ("Low", r"low\s*priority|no\s*rush"),
-)
 _DAYS = (r"monday|सोमवार", r"tuesday|मंगळवार|मंगलवार", r"wednesday|बुधवार",
          r"thursday|गुरुवार|गुरूवार", r"friday|शुक्रवार", r"saturday|शनिवार",
          r"sunday|रविवार")
@@ -157,18 +152,7 @@ def understand(text: str, employees: list, clients: list, today: date,
         client_id = closest(clients, spoken)
     low = text.lower().translate(_DEVA_DIGITS)
     category = next((c for c, p in _CATEGORY if re.search(p, low)), None)
-    priority = next((v for v, p in _PRIORITY if re.search(p, low)), "Medium")
-    deadline = find_date(text, today)
-    if expect == "deadline" and not deadline:  # "by which date?" "28th"
-        m = re.fullmatch(r"\D{0,12}?(\d{1,2})(?:st|nd|rd|th)?\D{0,12}", low.strip())
-        if m:
-            try:
-                deadline = today.replace(day=int(m.group(1)))
-                if deadline < today:
-                    nxt = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
-                    deadline = nxt.replace(day=int(m.group(1)))
-            except ValueError:
-                deadline = None
+    deadline = find_date(text, today) or today  # never asked for
     client = next((c.name for c in clients if c.id == client_id), None)
     title = " for ".join(x for x in (category, client) if x) or text[:200]
     missing = []
@@ -176,10 +160,10 @@ def understand(text: str, employees: list, clients: list, today: date,
         missing.append("Employee: more than one could be meant" if who_unclear else "Employee")
     if not client_id:
         missing.append("Client: more than one could be meant" if client_unclear else "Client")
-    missing += [label for label, value in (("Category", category), ("Deadline", deadline))
-                if not value]
+    if not category:
+        missing.append("Category")
     return {"employee_ids": who, "client_id": client_id, "category": category, "title": title[:200],
-            "instructions": text, "deadline": deadline, "priority": priority, "missing": missing}
+            "instructions": text, "deadline": deadline, "priority": "Medium", "missing": missing}
 
 
 class SpokenIn(In):

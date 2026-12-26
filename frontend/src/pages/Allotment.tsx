@@ -6,7 +6,6 @@ import { Badge, Button, Card, Combobox, DateField, Dialog, Empty, ErrorNote, Fie
 import { api, type Assignment, type Lookups, type User } from "@/lib/api";
 import { day, stamp } from "@/lib/utils";
 
-const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 const PROGRESS = ["Not Started", "In Progress", "Completed"];
 
 export function useAction(done?: () => void) {
@@ -57,7 +56,6 @@ export function AssignForm({ lookups, task, draft, onDone }: { lookups: Lookups;
       <Field label="Task title" className="sm:col-span-2"><input className="field" required minLength={3} maxLength={200} value={f.title} onChange={(e) => set("title")(e.target.value)} /></Field>
       <Field label="Instructions" className="sm:col-span-2"><textarea className="field" rows={3} maxLength={4000} value={f.instructions} onChange={(e) => set("instructions")(e.target.value)} /></Field>
       <Field label="Deadline"><DateField label="Deadline" value={f.deadline} onChange={(v) => v && set("deadline")(v)} /></Field>
-      <Field label="Priority"><select className="field" value={f.priority} onChange={(e) => set("priority")(e.target.value)}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></Field>
       <div className="flex justify-end sm:col-span-2"><Button type="submit" disabled={run.isPending}>{task ? "Save changes" : "Assign task"}</Button></div>
     </form>
   );
@@ -80,7 +78,7 @@ function Work({ task, admin, onEdit }: { task: Assignment; admin: boolean; onEdi
           <p className="text-sm text-muted">{task.client} · {task.category} · due {day(task.deadline)}{admin && ` · ${task.employee}`}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Badge>{task.priority}</Badge><Badge>{task.cancelled ? "Cancelled" : task.status}</Badge>
+          <Badge>{task.cancelled ? "Cancelled" : task.status}</Badge>
           {task.review_status && <Badge>{task.review_status}</Badge>}
         </div>
       </div>

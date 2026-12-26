@@ -4,9 +4,8 @@
 const within = <T,>(ms: number, p: Promise<T>, message: string) =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(message)), ms))]);
 
-export async function openMic(onLevel: (v: number) => void) {
-  const context = new AudioContext(); // made at once, while the tap still counts
-  context.resume().catch(() => {});
+export async function openMic(context: AudioContext, onLevel: (v: number) => void) {
+  await within(2000, context.resume(), "resume").catch(() => {});
   const asked = navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, channelCount: 1 } });
   const stream = await within(15000, asked, "The microphone did not open. Allow it for this site and tap Speak again.");
   const meter = context.createAnalyser();
@@ -60,7 +59,6 @@ export async function openMic(onLevel: (v: number) => void) {
       clearInterval(tick);
       if (current && current.state !== "inactive") { current.onstop = null; current.stop(); }
       stream.getTracks().forEach((t) => t.stop());
-      context.close().catch(() => {});
       onLevel(0);
     },
   };

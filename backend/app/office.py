@@ -66,7 +66,7 @@ class AssignmentBase(In):
     title: str = Field(min_length=3, max_length=200)
     instructions: str = Field(default="", max_length=4000)
     deadline: date
-    priority: Literal[PRIORITIES]
+    priority: Literal[PRIORITIES] = "Medium"
 
 
 class AssignmentCreate(AssignmentBase):
@@ -156,7 +156,7 @@ def create_assignments(body: AssignmentCreate, request: Request, db: Session = D
         audit(db, request, admin.id, "assignment.created", "assignment", a.id, after=plain(a),
               via=body.via)
         notify(db, [eid], "task", "New task assigned",
-               f"{a.title}, due {a.deadline:%d %b} ({a.priority})", "/allotment")
+               f"{a.title}, due {a.deadline:%d %b}", "/allotment")
     db.commit()
     return {"created": len(set(body.employee_ids))}
 
@@ -171,12 +171,11 @@ def edit_assignment(aid: int, body: AssignmentEdit, request: Request,
     if moved:
         active_employee(db, body.employee_id)
     change(db, request, admin, a, "reassigned" if moved else "edited")
-    changed = [label for field, label in (("deadline", "Deadline"), ("priority", "Priority"))
-               if getattr(a, field) != getattr(body, field)]
+    changed = ["Deadline"] if a.deadline != body.deadline else []
     previous = a.employee_id
     for k, v in body.model_dump(exclude={"version"}).items():
         setattr(a, k, v)
-    note = f"{a.title}, due {a.deadline:%d %b} ({a.priority})"
+    note = f"{a.title}, due {a.deadline:%d %b}"
     if moved:
         notify(db, [a.employee_id], "task", "Task reassigned to you", note, "/allotment")
         notify(db, [previous], "task", "Task moved to a colleague", a.title, "/allotment")

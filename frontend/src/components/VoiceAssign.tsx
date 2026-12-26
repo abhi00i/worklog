@@ -13,12 +13,12 @@ type Recognition = { lang: string; interimResults: boolean; start(): void; stop(
 const Speech = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
 const SAY = {
-  "en-IN": { ask: "Tell me the task.", employee: "Which employee?", client: "Which client?", category: "What type of work?", deadline: "By which date?", task: (t: Summary) => `${t.category} for ${t.client}, to ${t.who}, by ${t.due}${t.priority}. Yes or no?`, done: "Task assigned.", no: "Cancelled. Nothing was assigned.", again: "Please say yes or no.", stop: "I could not understand. Nothing was assigned." },
-  "hi-IN": { ask: "काम बताइए।", employee: "किस कर्मचारी को?", client: "कौन सा क्लाइंट?", category: "किस तरह का काम?", deadline: "कब तक?", task: (t: Summary) => `${t.client} का ${t.category}, ${t.who} को, ${t.due} तक${t.priority}. हाँ या नहीं?`, done: "काम असाइन हो गया।", no: "रद्द किया। कुछ असाइन नहीं हुआ।", again: "हाँ या नहीं कहिए।", stop: "समझ नहीं आया। कुछ असाइन नहीं हुआ।" },
-  "mr-IN": { ask: "काम सांगा.", employee: "कोणत्या कर्मचाऱ्याला?", client: "कोणता क्लायंट?", category: "कोणत्या प्रकारचे काम?", deadline: "कधीपर्यंत?", task: (t: Summary) => `${t.client} चे ${t.category}, ${t.who} यांना, ${t.due} पर्यंत${t.priority}. हो की नाही?`, done: "काम असाइन झाले.", no: "रद्द केले. काहीही असाइन झाले नाही.", again: "हो किंवा नाही म्हणा.", stop: "समजले नाही. काहीही असाइन झाले नाही." },
+  "en-IN": { ask: "Tell me the task.", employee: "Which employee?", client: "Which client?", category: "What type of work?", task: (t: Summary) => `${t.category} for ${t.client}, to ${t.who}, by ${t.due}. Yes or no?`, done: "Task assigned.", no: "Cancelled. Nothing was assigned.", again: "Please say yes or no.", stop: "I could not understand. Nothing was assigned." },
+  "hi-IN": { ask: "काम बताइए।", employee: "किस कर्मचारी को?", client: "कौन सा क्लाइंट?", category: "किस तरह का काम?", task: (t: Summary) => `${t.client} का ${t.category}, ${t.who} को, ${t.due} तक. हाँ या नहीं?`, done: "काम असाइन हो गया।", no: "रद्द किया। कुछ असाइन नहीं हुआ।", again: "हाँ या नहीं कहिए।", stop: "समझ नहीं आया। कुछ असाइन नहीं हुआ।" },
+  "mr-IN": { ask: "काम सांगा.", employee: "कोणत्या कर्मचाऱ्याला?", client: "कोणता क्लायंट?", category: "कोणत्या प्रकारचे काम?", task: (t: Summary) => `${t.client} चे ${t.category}, ${t.who} यांना, ${t.due} पर्यंत. हो की नाही?`, done: "काम असाइन झाले.", no: "रद्द केले. काहीही असाइन झाले नाही.", again: "हो किंवा नाही म्हणा.", stop: "समजले नाही. काहीही असाइन झाले नाही." },
 };
 type Lang = keyof typeof SAY;
-type Summary = { category: string; client: string; who: string; due: string; priority: string };
+type Summary = { category: string; client: string; who: string; due: string };
 
 // Only a plain, whole "yes" assigns. Anything containing a "no", or anything else, does not.
 const NO = ["no", "nahi", "nahin", "nako", "cancel", "stop", "not", "dont", "नहीं", "नही", "नाही", "नको", "रद्द", "नो", "मत"];
@@ -42,6 +42,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   const [draft, setDraft] = useState<Draft & { n: number }>();
   const rec = useRef<Recognition | null>(null);
   const mic = useRef<Promise<Awaited<ReturnType<typeof openMic>>> | null>(null);
+  const audioContext = useRef<AudioContext | null>(null);
   const cloud = useRef(false);
   const [micName, setMicName] = useState("");
   const [level, setLevel] = useState(0);
@@ -49,6 +50,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   const turn = useRef(0); // a new or closed conversation makes older steps stop
 
   const say = (text: string, l: Lang) => new Promise<void>((done) => {
+    release();
     setStatus(text);
     if (!("speechSynthesis" in window)) return void setTimeout(done, 300);
     speechSynthesis.cancel();
@@ -115,6 +117,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     setHeard(""); setReady(false);
     const opened = await record().catch(() => { throw new Error("Allow the microphone for this site, then tap Speak again."); });
     if (mine !== turn.current) return "";
+    await new Promise((r) => setTimeout(r, 250)); // let the speaker fall quiet
     const audio = await opened.turn(() => { setStatus(""); setReady(true); navigator.vibrate?.(60); }, confirm);
     setReady(false);
     if (!audio || mine !== turn.current) { if (mine === turn.current) setStatus("No sound was heard."); return ""; }
@@ -131,7 +134,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   }
   const record = () => {
     if (!mic.current) {
-      mic.current = openMic(setLevel);
+      mic.current = openMic((audioContext.current ??= new AudioContext()), setLevel);
       mic.current.then((m) => setMicName(m.name), () => { mic.current = null; });
     }
     return mic.current;
@@ -139,7 +142,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   const release = () => { mic.current?.then((m) => m.close(), () => {}); mic.current = null; setLevel(0); };
 
   const understand = (text: string, expect = "") => api<Draft>("/voice/draft", "POST", { text: text.slice(0, 500), expect });
-  const gaps = (d: Draft) => ([["employee", d.employee_ids.length], ["client", d.client_id], ["category", d.category], ["deadline", d.deadline]] as const).filter(([, v]) => !v).map(([k]) => k);
+  const gaps = (d: Draft) => ([["employee", d.employee_ids.length], ["client", d.client_id], ["category", d.category]] as const).filter(([, v]) => !v).map(([k]) => k);
 
   async function converse(l: Lang) {
     const mine = ++turn.current;
@@ -163,8 +166,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
           const more = await step(understand(reply, field));
           if (field === "employee") d.employee_ids = more.employee_ids;
           else if (field === "client") d.client_id = more.client_id;
-          else if (field === "category") d.category = more.category;
-          else d.deadline = more.deadline;
+          else d.category = more.category;
           d.instructions = `${d.instructions}. ${reply}`;
         }
         if (gaps(d).includes(field)) break;
@@ -174,7 +176,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
       show();
       if (gaps(d).length) { await say(t.stop, l); return; }
       const who = lookups.employees.filter((e) => d.employee_ids.includes(e.id)).map((e) => e.name).join(", ");
-      await step(say(t.task({ category: d.category!, client: client!, who, due: day(d.deadline!).replace(/ \d{4}$/, ""), priority: d.priority === "Medium" ? "" : `, ${d.priority}` }), l));
+      await step(say(t.task({ category: d.category!, client: client!, who, due: day(d.deadline!).replace(/ \d{4}$/, "") }), l));
       let reply = answer(await step(hear(l, true)));
       for (let tries = 0; reply === "unclear" && tries < 2; tries++) reply = answer(await ask(t.again, true));
       if (reply === "no") { await say(t.no, l); if (live()) close(); return; }
@@ -203,7 +205,11 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     halt();
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance("")); // iPhone needs a tap before it will talk
     cloud.current = !!service.data?.cloud && !!window.MediaRecorder;
-    if (cloud.current) record().catch(() => {}); // open the microphone inside the tap
+    if (cloud.current) { // made and started inside the tap, then reused for every reply
+      audioContext.current ??= new AudioContext();
+      audioContext.current.resume().catch(() => {});
+      record().catch(() => {});
+    }
     converse(l);
   }
 
@@ -234,12 +240,11 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
                 ["Client", lookups.clients.find((c) => c.id === draft.client_id)?.name],
                 ["Work", draft.category],
                 ["Due", draft.deadline && day(draft.deadline)],
-                ["Priority", draft.priority],
               ] as const).map(([k, v]) => <Fragment key={k}><dt className="text-muted">{k}</dt><dd>{v || "—"}</dd></Fragment>)}
             </dl>
           )}
           {!busy && <Button className="justify-self-center" onClick={() => start()}><Mic className="size-4" />Speak</Button>}
-          {!busy && !draft && <p className="text-sm text-muted">Say, for example: “Rahul, GST for Sharma Traders, tomorrow, urgent”</p>}
+          {!busy && !draft && <p className="text-sm text-muted">Say, for example: “Rahul, GST for Sharma Traders, tomorrow”</p>}
           <select className="field mx-auto max-w-48" aria-label="Spoken language" value={lang} onChange={(e) => { const l = e.target.value as Lang; halt(); setLang(l); setStatus(""); try { localStorage.setItem("voice-lang", l); } catch { /* not saved */ } }}>
             <option value="en-IN">English / Hinglish</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option>
           </select>
