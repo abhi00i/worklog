@@ -18,21 +18,23 @@ export function useAction(done?: () => void) {
   });
 }
 
-function AssignForm({ lookups, task, onDone }: { lookups: Lookups; task?: Assignment; onDone: () => void }) {
+export type Draft = { employee_ids: number[]; client_id: number | null; category: string | null; title: string; instructions: string; deadline: string | null; priority: string; missing: string[] };
+
+export function AssignForm({ lookups, task, draft, onDone }: { lookups: Lookups; task?: Assignment; draft?: Draft; onDone: () => void }) {
   const [f, setF] = useState({
-    client_id: String(task?.client_id ?? ""), category: task?.category ?? "", title: task?.title ?? "",
-    instructions: task?.instructions ?? "", deadline: task?.deadline ?? lookups.today, priority: task?.priority ?? "Medium",
+    client_id: String(task?.client_id ?? draft?.client_id ?? ""), category: task?.category ?? draft?.category ?? "", title: task?.title ?? draft?.title ?? "",
+    instructions: task?.instructions ?? draft?.instructions ?? "", deadline: task?.deadline ?? (draft ? draft.deadline ?? "" : lookups.today), priority: task?.priority ?? draft?.priority ?? "Medium",
   });
-  const [who, setWho] = useState<number[]>(task ? [task.employee_id] : []);
+  const [who, setWho] = useState<number[]>(task ? [task.employee_id] : draft?.employee_ids ?? []);
   const run = useAction(onDone);
   const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!f.client_id || !f.category || !who.length) return toast.error("Choose employee, client and category");
+    if (!f.client_id || !f.category || !f.deadline || !who.length) return toast.error("Choose employee, client, category and deadline");
     const body = { ...f, client_id: Number(f.client_id) };
     run.mutate(task
       ? { path: `/assignments/${task.id}`, method: "PUT", body: { ...body, employee_id: who[0], version: task.version }, done: "Task updated" }
-      : { path: "/assignments", body: { ...body, employee_ids: who }, done: "Task assigned" });
+      : { path: "/assignments", body: { ...body, employee_ids: who, via: draft ? "voice" : "form" }, done: "Task assigned" });
   }
   return (
     <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">

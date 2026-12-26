@@ -80,3 +80,33 @@ with sync_playwright() as p:
     print("overflow", pg.evaluate("document.documentElement.scrollWidth - innerWidth"))
     br.close()
 print("PWA OK; page errors:", errors)
+
+# voice task: stand-in microphone and speaker; the conversation and the server are real
+STUB = """window.said=[]; window.spoken=[];
+window.SpeechRecognition = class { start(){ setTimeout(()=>{ const t=window.said.shift()||''; if(t) this.onresult({results:[[{transcript:t}]]}); this.onend(); },150) } stop(){} abort(){} };
+window.speechSynthesis.speak = (u)=>{ if(u.text) window.spoken.push(u.text); setTimeout(()=>u.onend&&u.onend(new Event('end')),50) };
+window.speechSynthesis.cancel = ()=>{};"""
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    pg = br.new_context(viewport={"width": 390, "height": 844}).new_page()
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.add_init_script(STUB)
+    pg.goto(B); pg.get_by_label("User ID").fill("CAADMIN01"); pg.get_by_label("Password").fill("demo-pass-2026")
+    pg.get_by_role("button", name="Sign in").click()
+    total = lambda: pg.evaluate("fetch('/api/assignments').then(r=>r.json()).then(d=>(d.items||d).length)")
+    speak = pg.get_by_role("button", name="Speak task")
+    speak.wait_for()
+    def talk(*lines):
+        pg.evaluate("l => { window.said = l; window.spoken = [] }", list(lines)); speak.click()
+    before = total()
+    for reply in (["no"], ["not now yes"], ["what", "maybe"]):
+        talk("Asha TDS for Cedar tomorrow urgent", *reply)
+        pg.wait_for_function("window.spoken.length >= 2"); pg.wait_for_timeout(900)
+        assert total() == before, reply
+        if pg.get_by_role("button", name="Close").is_visible(): pg.get_by_role("button", name="Close").click()
+    talk("TDS for Cedar tomorrow", "Asha", "yes")
+    expect(pg.get_by_text("Task assigned", exact=True)).to_be_visible()
+    assert total() == before + 1
+    print("spoken:", pg.evaluate("window.spoken"))
+    br.close()
+print("VOICE OK; page errors:", errors)

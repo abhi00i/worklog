@@ -71,6 +71,7 @@ class AssignmentBase(In):
 
 class AssignmentCreate(AssignmentBase):
     employee_ids: list[int] = Field(min_length=1, max_length=50)
+    via: Literal["form", "voice"] = "form"
 
 
 class AssignmentEdit(AssignmentBase):
@@ -149,10 +150,11 @@ def create_assignments(body: AssignmentCreate, request: Request, db: Session = D
     for eid in dict.fromkeys(body.employee_ids):
         active_employee(db, eid)
         a = Assignment(employee_id=eid, created_by_id=admin.id,
-                       **body.model_dump(exclude={"employee_ids"}))
+                       **body.model_dump(exclude={"employee_ids", "via"}))
         db.add(a)
         db.flush()
-        audit(db, request, admin.id, "assignment.created", "assignment", a.id, after=plain(a))
+        audit(db, request, admin.id, "assignment.created", "assignment", a.id, after=plain(a),
+              via=body.via)
         notify(db, [eid], "task", "New task assigned",
                f"{a.title}, due {a.deadline:%d %b} ({a.priority})", "/allotment")
     db.commit()

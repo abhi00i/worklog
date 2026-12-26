@@ -23,7 +23,7 @@ function Device() {
   };
   return (
     <Card title="This device">
-      {!supported() ? <p className="text-sm text-muted">This browser cannot receive notifications. Use Chrome or Edge.</p> : (
+      {!supported() ? <p className="text-sm text-muted">{/iPhone|iPad/.test(navigator.userAgent) ? "On iPhone or iPad: open this site in Safari, tap Share, then Add to Home Screen. Open WorkLog from that icon and turn notifications on there." : "This browser cannot receive notifications. Use Chrome or Edge."}</p> : (
         <div className="flex flex-wrap gap-2">
           {on ? <Button variant="glass" size="sm" onClick={() => act(disablePush, "Notifications turned off")}>Turn off</Button>
               : <Button size="sm" onClick={() => act(enablePush, "Notifications turned on")}>Turn on notifications</Button>}

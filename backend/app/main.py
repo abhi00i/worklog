@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import admin, notify, office, payments, reports, tasks
+from . import admin, notify, office, voice, payments, reports, tasks
 from .config import office_today, settings
 from .db import get_db
 from .models import CATEGORIES, WORK_STATUSES, Client, Task, TaskEvent, User
@@ -23,6 +23,7 @@ app.include_router(tasks.router)
 app.include_router(admin.router)
 app.include_router(office.router)
 app.include_router(notify.router)
+app.include_router(voice.router)
 app.include_router(payments.router)
 app.include_router(reports.router)
 

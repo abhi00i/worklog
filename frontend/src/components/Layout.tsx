@@ -8,6 +8,7 @@ import { cn, day } from "@/lib/utils";
 import { disablePush } from "@/lib/push";
 import { useCentre } from "@/pages/Notifications";
 import { TaskForm } from "./TaskForm";
+import { VoiceAssign } from "./VoiceAssign";
 import { Button, Dialog } from "./ui";
 
 export const useLookups = () => useQuery({ queryKey: ["lookups"], queryFn: () => api<Lookups>("/lookups") });
@@ -98,6 +99,7 @@ export function Layout({ user, children }: { user: User; children: ReactNode }) 
         </div>
         <div className="flex items-center gap-2">
           {lookups.data && <span className="hidden text-sm text-muted sm:block">{day(lookups.data.today)}</span>}
+          {admin && lookups.data && <VoiceAssign lookups={lookups.data} />}
           {!admin && <Button size="sm" onClick={() => setAdding(true)} disabled={!lookups.data}><Plus className="size-4" /><span className="max-sm:sr-only">New task</span></Button>}
           <Link to="/notifications" aria-label={`Notifications, ${unread} unread`} className="relative grid size-10 place-items-center rounded-full hover:bg-white/8"><Bell className="size-5" />{unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-magenta px-1 text-center text-[10px] text-base">{unread > 99 ? "99+" : unread}</span>}</Link>
           <Button variant="ghost" size="icon" onClick={() => setChanging(true)} className="md:hidden" aria-label="Change password"><KeyRound className="size-4" /></Button>
