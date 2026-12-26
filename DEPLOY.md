@@ -42,3 +42,17 @@ Then put that string in `DATABASE_URL` on Render.
 ## Limits of free hosting
 The app sleeps after 15 idle minutes (first visit then takes about a minute). Neon free gives
 1 GB and only about 6 hours of point-in-time restore. The backups above are your protection.
+
+## Installing the app and turning on notifications
+
+No new keys or paid services are needed. The server creates its own notification keys.
+
+1. Open the site in Chrome or Edge and sign in.
+2. Open **Notifications** and press **Turn on notifications** on each phone and computer.
+3. Press **Install app**, or use the browser menu: Install app / Add to Home screen.
+4. Test with the app closed: as Admin, assign a task to that employee from another device.
+
+On the free plan the site sleeps after 15 idle minutes. Alerts caused by someone's action are sent
+straight away. Deadline reminders are created when anyone uses the app. To create them on a schedule,
+point a free scheduler at `https://YOUR-SITE/api/cron/reminders?key=CRON_KEY` once each morning,
+using the CRON_KEY value from Render, Environment.

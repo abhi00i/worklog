@@ -35,6 +35,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[str] = mapped_column(String(20))
     is_active: Mapped[bool] = mapped_column(default=True)
+    muted: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     token_version: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = ts(server_default=func.now())
 
@@ -245,3 +246,34 @@ class FollowUp(Base):
     remarks: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = ts(server_default=func.now())
     author: Mapped[User] = relationship(lazy="joined")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_notification_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    topic: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(String(500))
+    url: Mapped[str] = mapped_column(String(200))
+    key: Mapped[str | None] = mapped_column(String(80))
+    read_at: Mapped[datetime | None] = ts()
+    created_at: Mapped[datetime] = ts(server_default=func.now())
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = ts(server_default=func.now())
+
+
+class PushKey(Base):
+    __tablename__ = "push_keys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    private: Mapped[str] = mapped_column(String(100))
+    public: Mapped[str] = mapped_column(String(120))

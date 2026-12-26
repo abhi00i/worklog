@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .db import get_db
+from .notify import admins, notify
 from .models import Assignment, Client, Task, TaskEvent, TaskRevision, User
 from .schemas import (ReviewIn, TaskCreate, TaskDetail, TaskOut, TaskPage, TaskUpdate,
                       VersionIn)
@@ -62,6 +63,14 @@ def record(db: Session, request: Request, task: Task, user: User, action: str,
     db.add(TaskEvent(task_id=task.id, action=action, actor_id=user.id, comment=comment,
                      version=task.version))
     audit(db, request, user.id, f"task.{action}", "task", task.id, version=task.version)
+    note = f"{task.category}, {task.work_date:%d %b}" + (f": {comment}" if comment else "")
+    if action in ("submitted", "resubmitted"):
+        notify(db, admins(db), "review", "Work submitted for review",
+               f"{user.name}: {note}", f"/tasks/{task.id}", actor=user.id)
+    elif action in ("approved", "correction_requested"):
+        notify(db, [task.employee_id], "review",
+               "Work approved" if action == "approved" else "Correction requested",
+               note, f"/tasks/{task.id}", actor=user.id)
 
 
 def mark_submitted(db: Session, request: Request, task: Task, user: User) -> None:

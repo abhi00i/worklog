@@ -1,3 +1,4 @@
+import os
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 480
     cookie_secure: bool = False
     setup_code: str = ""
+    cron_key: str = ""
+    push_contact: str = os.getenv("RENDER_EXTERNAL_URL") or "mailto:admin@example.com"
     office_timezone: str = "Asia/Kolkata"
 
     @field_validator("database_url")

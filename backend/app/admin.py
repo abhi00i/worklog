@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import Client, User
+from .models import PushSubscription, Client, User
 from .security import audit, hasher, require_admin
 
 router = APIRouter(prefix="/api", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -62,6 +62,8 @@ def set_active(user_id: int, body: ActiveIn, request: Request, db: Session = Dep
                admin: User = Depends(require_admin)):
     row = employee(db, user_id)
     row.is_active = body.active
+    if not body.active:
+        db.execute(delete(PushSubscription).where(PushSubscription.user_id == row.id))
     row.token_version += 1
     audit(db, request, admin.id,
           "employee.activated" if body.active else "employee.deactivated", "user", row.id)
@@ -73,6 +75,7 @@ def reset_password(user_id: int, body: PasswordIn, request: Request,
                    db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     row = employee(db, user_id)
     row.password_hash = hasher.hash(body.password)
+    db.execute(delete(PushSubscription).where(PushSubscription.user_id == row.id))
     row.token_version += 1
     audit(db, request, admin.id, "employee.password_reset", "user", row.id)
     db.commit()

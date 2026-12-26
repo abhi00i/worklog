@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import admin, office, payments, reports, tasks
+from . import admin, notify, office, payments, reports, tasks
 from .config import office_today, settings
 from .db import get_db
 from .models import CATEGORIES, WORK_STATUSES, Client, Task, TaskEvent, User
@@ -22,6 +22,7 @@ app = FastAPI(title="CA Firm WorkLog", docs_url="/api/docs", openapi_url="/api/o
 app.include_router(tasks.router)
 app.include_router(admin.router)
 app.include_router(office.router)
+app.include_router(notify.router)
 app.include_router(payments.router)
 app.include_router(reports.router)
 
@@ -246,4 +247,8 @@ if DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
+        file = (DIST / path).resolve()
+        if path and file.is_file() and file.is_relative_to(DIST):
+            headers = {"Cache-Control": "no-cache"} if path == "sw.js" else None
+            return FileResponse(file, headers=headers)
         return FileResponse(DIST / "index.html")

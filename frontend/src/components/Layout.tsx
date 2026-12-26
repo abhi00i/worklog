@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, ClipboardCheck, IndianRupee, KeyRound, LayoutDashboard, ListTodo, LogOut, Plus, Sheet, UserCheck, Users, Waves } from "lucide-react";
+import { Bell, BookOpen, CalendarDays, ClipboardCheck, IndianRupee, KeyRound, LayoutDashboard, ListTodo, LogOut, Plus, Sheet, UserCheck, Users, Waves } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { api, type Lookups, type User } from "@/lib/api";
 import { cn, day } from "@/lib/utils";
+import { disablePush } from "@/lib/push";
+import { useCentre } from "@/pages/Notifications";
 import { TaskForm } from "./TaskForm";
 import { Button, Dialog } from "./ui";
 
@@ -39,6 +41,7 @@ export function Layout({ user, children }: { user: User; children: ReactNode }) 
   const admin = user.role === "admin";
   const nav = [
     { to: "/", label: admin ? "Overview" : "Dashboard", icon: LayoutDashboard },
+    { to: "/notifications", label: "Notifications", icon: Bell },
     { to: "/allotment", label: admin ? "Task allotment" : "My tasks", icon: ListTodo },
     { to: "/attendance", label: "Attendance", icon: UserCheck },
     { to: "/worksheet", label: "Daily worksheet", icon: Sheet },
@@ -50,8 +53,11 @@ export function Layout({ user, children }: { user: User; children: ReactNode }) 
   const current = nav.find((n) => n.to !== "/" && pathname.startsWith(n.to)) ?? nav[0];
   const detail = /^\/tasks\/\d+/.test(pathname);
 
+  const unread = useCentre().data?.unread ?? 0;
+
   async function logout() {
     try {
+      await disablePush().catch(() => {});
       await api("/auth/logout", "POST");
       qc.clear();
       window.location.assign("/");
@@ -92,7 +98,8 @@ export function Layout({ user, children }: { user: User; children: ReactNode }) 
         </div>
         <div className="flex items-center gap-2">
           {lookups.data && <span className="hidden text-sm text-muted sm:block">{day(lookups.data.today)}</span>}
-          {!admin && <Button size="sm" onClick={() => setAdding(true)} disabled={!lookups.data}><Plus className="size-4" />New task</Button>}
+          {!admin && <Button size="sm" onClick={() => setAdding(true)} disabled={!lookups.data}><Plus className="size-4" /><span className="max-sm:sr-only">New task</span></Button>}
+          <Link to="/notifications" aria-label={`Notifications, ${unread} unread`} className="relative grid size-10 place-items-center rounded-full hover:bg-white/8"><Bell className="size-5" />{unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-magenta px-1 text-center text-[10px] text-base">{unread > 99 ? "99+" : unread}</span>}</Link>
           <Button variant="ghost" size="icon" onClick={() => setChanging(true)} className="md:hidden" aria-label="Change password"><KeyRound className="size-4" /></Button>
           <Button variant="ghost" size="icon" onClick={logout} className="md:hidden" aria-label="Sign out"><LogOut className="size-4" /></Button>
         </div>

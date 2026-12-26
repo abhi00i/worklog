@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from .config import office_today
 from .db import get_db
+from .notify import notify
 from .models import FOLLOW_UP, FollowUp, Invoice, Receipt, User
 from .office import In, active_employee, check_client, plain
 from .security import audit, current_user, require_admin
@@ -87,6 +88,12 @@ def validate(db: Session, body: InvoiceIn, current: Invoice | None) -> None:
         raise HTTPException(409, "That invoice number already exists")
 
 
+def assigned(db: Session, i: Invoice) -> None:
+    if i.assigned_to_id:
+        notify(db, [i.assigned_to_id], "payment", "Follow-up assigned to you",
+               f"Invoice {i.number}, due {i.due_date:%d %b}", "/payments")
+
+
 @router.get("")
 def list_invoices(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return rows(db, user)
@@ -100,6 +107,7 @@ def create(body: InvoiceIn, request: Request, db: Session = Depends(get_db),
     db.add(i)
     db.flush()
     audit(db, request, admin.id, "invoice.created", "invoice", i.id, after=plain(i))
+    assigned(db, i)
     db.commit()
     return {"id": i.id}
 
@@ -112,8 +120,11 @@ def edit(iid: int, body: InvoiceIn, request: Request, db: Session = Depends(get_
     if body.amount < paid(i):
         raise HTTPException(422, "Amount cannot be less than what is already received")
     audit(db, request, admin.id, "invoice.edited", "invoice", i.id, before=plain(i))
+    previous = i.assigned_to_id
     for k, v in body.model_dump().items():
         setattr(i, k, v)
+    if i.assigned_to_id != previous:
+        assigned(db, i)
     db.commit()
 
 

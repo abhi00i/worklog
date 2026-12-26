@@ -62,3 +62,21 @@ with sync_playwright() as p:
         print(path, "mobile overflow", m.evaluate("document.documentElement.scrollWidth - innerWidth"))
     br.close()
 print("FLOW OK; page errors:",errors)
+
+# installable app and notification centre
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    pg = br.new_context(viewport={"width": 390, "height": 844}).new_page()
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(B); pg.get_by_label("User ID").fill("EMP001"); pg.get_by_label("Password").fill("demo-pass-2026")
+    pg.get_by_role("button", name="Sign in").click()
+    pg.get_by_role("link", name="Notifications,").click()
+    expect(pg.get_by_text("New task assigned").first).to_be_visible()
+    pg.screenshot(path=f"{S}/12-notifications.png")
+    assert pg.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
+    cdp = pg.context.new_cdp_session(pg)
+    print("manifest errors", cdp.send("Page.getAppManifest")["errors"])
+    print("install blockers", cdp.send("Page.getInstallabilityErrors")["installabilityErrors"])
+    print("overflow", pg.evaluate("document.documentElement.scrollWidth - innerWidth"))
+    br.close()
+print("PWA OK; page errors:", errors)

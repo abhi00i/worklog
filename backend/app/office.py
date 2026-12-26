@@ -4,7 +4,7 @@ from datetime import date, time, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -12,13 +12,11 @@ from .config import office_today
 from .db import get_db
 from .models import (CATEGORIES, EVENT_KINDS, PRIORITIES, PROGRESS, RECURRENCE, Assignment,
                      Attendance, Client, Event, FirmSetting, Invoice, User)
+from .notify import admins, everyone, notify
+from .schemas_base import In
 from .security import audit, current_user, require_admin
 
 router = APIRouter(prefix="/api", tags=["office"])
-
-
-class In(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
 
 def plain(row) -> dict:
@@ -155,6 +153,8 @@ def create_assignments(body: AssignmentCreate, request: Request, db: Session = D
         db.add(a)
         db.flush()
         audit(db, request, admin.id, "assignment.created", "assignment", a.id, after=plain(a))
+        notify(db, [eid], "task", "New task assigned",
+               f"{a.title}, due {a.deadline:%d %b} ({a.priority})", "/allotment")
     db.commit()
     return {"created": len(set(body.employee_ids))}
 
@@ -169,8 +169,18 @@ def edit_assignment(aid: int, body: AssignmentEdit, request: Request,
     if moved:
         active_employee(db, body.employee_id)
     change(db, request, admin, a, "reassigned" if moved else "edited")
+    changed = [label for field, label in (("deadline", "Deadline"), ("priority", "Priority"))
+               if getattr(a, field) != getattr(body, field)]
+    previous = a.employee_id
     for k, v in body.model_dump(exclude={"version"}).items():
         setattr(a, k, v)
+    note = f"{a.title}, due {a.deadline:%d %b} ({a.priority})"
+    if moved:
+        notify(db, [a.employee_id], "task", "Task reassigned to you", note, "/allotment")
+        notify(db, [previous], "task", "Task moved to a colleague", a.title, "/allotment")
+    else:
+        title = f"{' and '.join(changed)} changed" if changed else "Task updated"
+        notify(db, [a.employee_id], "task", title, note, "/allotment")
     if moved:
         a.status, a.remarks, a.review_status, a.review_comment = "Not Started", "", None, None
         a.submitted_at = None
@@ -183,6 +193,7 @@ def cancel(aid: int, body: VersionOnly, request: Request, db: Session = Depends(
     a = get_assignment(db, admin, aid, body.version)
     change(db, request, admin, a, "cancelled")
     a.cancelled_at = func.now()
+    notify(db, [a.employee_id], "task", "Task cancelled", a.title, "/allotment")
     db.commit()
 
 
@@ -200,6 +211,8 @@ def progress(aid: int, body: ProgressIn, request: Request, db: Session = Depends
     a.status, a.remarks = body.status, body.remarks
     if body.submit:
         a.review_status, a.submitted_at = "Submitted", func.now()
+        notify(db, admins(db), "review", "Task submitted for review",
+               f"{user.name}: {a.title}", "/allotment")
     db.commit()
 
 
@@ -216,6 +229,9 @@ def review(aid: int, body: DecisionIn, request: Request, db: Session = Depends(g
     a.review_comment = body.comment or None
     if not body.approve:
         a.status = "In Progress"
+    notify(db, [a.employee_id], "review",
+           "Task approved" if body.approve else "Correction requested",
+           f"{a.title}. {body.comment}".strip(), "/allotment")
     db.commit()
 
 
@@ -421,6 +437,9 @@ def add_event(body: EventIn, request: Request, db: Session = Depends(get_db),
     db.add(e)
     db.flush()
     audit(db, request, user.id, "event.created", "event", e.id)
+    if e.kind in ("statutory", "firm"):
+        notify(db, everyone(db), "calendar", "New calendar reminder",
+               f"{e.title} on {e.day:%d %b}", f"/calendar?date={e.day}", actor=user.id)
     db.commit()
     return {"id": e.id}
 

@@ -9,6 +9,8 @@ import { Layout } from "@/components/Layout";
 import { ErrorNote, Skeleton } from "@/components/ui";
 import { api, ApiError, type User } from "@/lib/api";
 import { Dashboard } from "@/pages/Dashboard";
+import { Notifications } from "@/pages/Notifications";
+import { setupApp } from "@/lib/push";
 import { Manage } from "@/pages/Manage";
 import { Allotment } from "@/pages/Allotment";
 import { Attendance } from "@/pages/Attendance";
@@ -38,6 +40,7 @@ function App() {
         <Route path="/worksheet" element={<Worksheet user={user} />} />
         <Route path="/payments" element={<Payments user={user} />} />
         <Route path="/calendar" element={<CalendarPage user={user} />} />
+        <Route path="/notifications" element={<Notifications user={user} />} />
         <Route path="/tasks" element={<Tasks user={user} />} />
         <Route path="/tasks/:id" element={<TaskDetail user={user} />} />
         {user.role === "admin" && <Route path="/manage" element={<Manage />} />}
@@ -47,6 +50,7 @@ function App() {
   );
 }
 
+setupApp();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>

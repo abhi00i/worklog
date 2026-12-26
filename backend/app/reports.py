@@ -137,8 +137,9 @@ def worksheet_entries(start: date, end: date, employee_id: int | None = None,
 def records_export(request: Request, db: Session = Depends(get_db),
                    admin: User = Depends(require_admin)):
     """A readable copy of every record (no password hashes). Restores use the database backup."""
-    data = {t.name: [{k: v for k, v in r._mapping.items() if k != "password_hash"}
-                     for r in db.execute(t.select())] for t in Base.metadata.sorted_tables}
+    data = {t.name: [{k: v for k, v in r._mapping.items() if k not in ("password_hash", "auth", "p256dh")}
+                     for r in db.execute(t.select())] for t in Base.metadata.sorted_tables
+            if t.name not in ("push_keys", "push_subscriptions")}
     audit(db, request, admin.id, "records.exported", "database")
     db.commit()
     return Response(json.dumps(data, default=str, indent=1), media_type="application/json",
