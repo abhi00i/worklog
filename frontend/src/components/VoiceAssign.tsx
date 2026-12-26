@@ -3,6 +3,7 @@ import { Mic } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, type Lookups } from "@/lib/api";
+import { openMic, transcribe } from "@/lib/recorder";
 import { day } from "@/lib/utils";
 import { type Draft } from "@/pages/Allotment";
 import { Button, Dialog } from "./ui";
@@ -39,6 +40,9 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState<Draft & { n: number }>();
   const rec = useRef<Recognition | null>(null);
+  const mic = useRef<Awaited<ReturnType<typeof openMic>> | null>(null);
+  const cloud = useRef(false);
+  const [micName, setMicName] = useState("");
   const turn = useRef(0); // a new or closed conversation makes older steps stop
 
   const say = (text: string, l: Lang) => new Promise<void>((done) => {
@@ -62,9 +66,9 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     speechSynthesis.speak(u);
   });
 
-  // Waits about 8 seconds for speech, reopening the microphone if the phone closes it early,
+  // Backup recogniser built into the browser. Waits about 8 seconds for speech, reopening the microphone if the phone closes it early,
   // and stops soon after the speaker pauses.
-  const hear = (l: Lang) => new Promise<string>((done, fail) => {
+  const builtIn = (l: Lang) => new Promise<string>((done, fail) => {
     const Make = Speech.SpeechRecognition ?? Speech.webkitSpeechRecognition;
     if (!Make) return fail(new Error("Voice is not available in this browser. Use Chrome."));
     const mine = turn.current, began = Date.now();
@@ -98,6 +102,33 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     open();
   });
 
+  async function hear(l: Lang, confirm = false): Promise<string> {
+    if (!cloud.current) return builtIn(l);
+    const mine = turn.current;
+    setHeard(""); setReady(false);
+    try {
+      if (!mic.current) {
+        const opened = await openMic();
+        if (mine !== turn.current) { opened.close(); return ""; }
+        mic.current = opened; setMicName(opened.name);
+      }
+    } catch { throw new Error("Allow the microphone for this site, then tap Speak again."); }
+    const audio = await mic.current.turn(() => { setReady(true); navigator.vibrate?.(60); });
+    setReady(false);
+    if (!audio || mine !== turn.current) return "";
+    setStatus("Understanding…");
+    try {
+      const said = await transcribe(audio, l, confirm);
+      setStatus(""); setHeard(said);
+      return said;
+    } catch {
+      cloud.current = false; release();
+      await say("Please repeat that.", "en-IN");
+      return builtIn(l);
+    }
+  }
+  const release = () => { mic.current?.close(); mic.current = null; };
+
   const understand = (text: string) => api<Draft>("/voice/draft", "POST", { text: text.slice(0, 500) });
   const gaps = (d: Draft) => ([["employee", d.employee_ids.length], ["client", d.client_id], ["category", d.category], ["deadline", d.deadline]] as const).filter(([, v]) => !v).map(([k]) => k);
 
@@ -108,7 +139,8 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     const t = SAY[l];
     setBusy(true); setDraft(undefined); setHeard(""); setStatus("");
     try {
-      const ask = async (question: string) => { await step(say(question, l)); return step(hear(l)); };
+      const ask = async (question: string, confirm = false) => { await step(say(question, l)); return step(hear(l, confirm)); };
+      cloud.current = (await step(api<{ cloud: boolean }>("/voice/engine"))).cloud && !!window.MediaRecorder;
       let said = await step(hear(l));
       if (said.length < 2) said = await ask(t.ask);
       if (said.length < 2) { await say(t.stop, l); return; }
@@ -134,8 +166,8 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
       if (gaps(d).length) { await say(t.stop, l); return; }
       const who = lookups.employees.filter((e) => d.employee_ids.includes(e.id)).map((e) => e.name).join(", ");
       await step(say(t.task({ category: d.category!, client: client!, who, due: day(d.deadline!), priority: d.priority }), l));
-      let reply = answer(await step(hear(l)));
-      for (let tries = 0; reply === "unclear" && tries < 2; tries++) reply = answer(await ask(t.again));
+      let reply = answer(await step(hear(l, true)));
+      for (let tries = 0; reply === "unclear" && tries < 2; tries++) reply = answer(await ask(t.again, true));
       if (reply === "no") { await say(t.no, l); if (live()) close(); return; }
       if (reply !== "yes") { await say(t.stop, l); return; }
       const { missing: _, ...task } = d;
@@ -146,7 +178,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     } catch (e) {
       if (live()) { setStatus((e as Error).message); toast.error((e as Error).message); }
     } finally {
-      if (live()) setBusy(false);
+      if (live()) { setBusy(false); release(); }
     }
   }
 
@@ -154,6 +186,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     turn.current++;
     if (rec.current) { rec.current.onend = () => {}; rec.current.abort(); }
     window.speechSynthesis?.cancel();
+    release();
     setBusy(false); setReady(false);
   }
   function close() { halt(); setOpen(false); setStatus(""); setHeard(""); setDraft(undefined); }
@@ -173,6 +206,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
             : <p className="py-5 text-muted">Please wait…</p>)}
           <p role="status" className="min-h-6 text-cyan">{status}</p>
           {heard && <p className="text-sm text-muted">You said: {heard}</p>}
+          {micName && <p className="text-xs text-muted">Microphone: {micName}</p>}
           {draft && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-2xl bg-white/5 p-4 text-left text-sm">
               {([

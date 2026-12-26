@@ -115,3 +115,23 @@ with sync_playwright() as p:
     print("spoken:", pg.evaluate("window.spoken"))
     br.close()
 print("VOICE OK; page errors:", errors)
+
+# recorded voice path: Chromium's fake microphone beeps; only the speech service is stood in for
+with sync_playwright() as p:
+    br = p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+    ctx = br.new_context(viewport={"width": 390, "height": 844}); ctx.grant_permissions(["microphone"])
+    pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.add_init_script("window.speechSynthesis.speak=(u)=>setTimeout(()=>u.onend&&u.onend(new Event('end')),50); window.speechSynthesis.cancel=()=>{};")
+    lines, clips = ["Asha TDS for Cedar tomorrow", "Yes."], []
+    pg.route("**/api/voice/engine", lambda r: r.fulfill(json={"cloud": True}))
+    def fake(route):
+        clips.append((len(route.request.post_data_buffer or b""), route.request.url.split("?")[1]))
+        route.fulfill(json={"text": lines.pop(0) if lines else ""})
+    pg.route("**/api/voice/transcribe*", fake)
+    pg.goto(B); pg.get_by_label("User ID").fill("CAADMIN01"); pg.get_by_label("Password").fill("demo-pass-2026")
+    pg.get_by_role("button", name="Sign in").click()
+    pg.get_by_role("button", name="Speak task").click()
+    expect(pg.get_by_text("Task assigned", exact=True)).to_be_visible(timeout=30000)
+    print("clips", clips)
+    br.close()
+print("RECORDER OK; page errors:", errors)

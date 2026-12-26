@@ -39,3 +39,23 @@ def test_only_admin_and_nothing_is_saved(login):
     assert emp.post("/api/voice/draft", json=body).status_code == 403
     assert ca.post("/api/voice/draft", json=body).json()["client_id"] == 1
     assert ca.get("/api/assignments").json() in ([], {"items": [], "total": 0})
+
+
+def test_transcribe_is_admin_only_and_never_hints_a_yes(login, monkeypatch):
+    from app import voice
+    from app.config import settings
+    ca, emp = login("ca"), login("emp")
+    wav = {"Content-Type": "audio/webm;codecs=opus"}
+    assert ca.post("/api/voice/transcribe", content=b"x", headers=wav).status_code == 422
+    monkeypatch.setattr(settings, "groq_api_key", "k")
+    sent = []
+    monkeypatch.setattr(voice, "_send", lambda audio, kind, data: sent.append(data) or {
+        "text": " yes ", "segments": [{"no_speech_prob": 0.1}]})
+    assert emp.post("/api/voice/transcribe", content=b"x", headers=wav).status_code == 403
+    assert ca.post("/api/voice/transcribe?lang=hi", content=b"x", headers=wav).json() == {"text": "yes"}
+    assert "Test Client" in sent[-1]["prompt"] and sent[-1]["language"] == "hi"
+    ca.post("/api/voice/transcribe?confirm=true", content=b"x", headers=wav)
+    assert "prompt" not in sent[-1]
+    monkeypatch.setattr(voice, "_send", lambda *a: {"text": "yes", "segments": [{"no_speech_prob": 0.9}]})
+    assert ca.post("/api/voice/transcribe", content=b"x", headers=wav).json() == {"text": ""}
+    assert ca.post("/api/voice/transcribe", content=b"x" * 2_100_000, headers=wav).status_code == 413

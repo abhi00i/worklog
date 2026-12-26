@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     setup_code: str = ""
     cron_key: str = ""
+    groq_api_key: str = ""
+    speech_model: str = "whisper-large-v3"
     push_contact: str = os.getenv("RENDER_EXTERNAL_URL") or "mailto:admin@example.com"
     office_timezone: str = "Asia/Kolkata"
 

@@ -4,14 +4,15 @@ import re
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 
-from fastapi import APIRouter, Depends
+import requests
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .config import office_today
+from .config import office_today, settings
 from .db import get_db
-from .models import Client, User
+from .models import CATEGORIES, Client, User
 from .schemas_base import In
 from .security import require_admin
 
@@ -162,3 +163,54 @@ def draft(body: SpokenIn, db: Session = Depends(get_db), admin: User = Depends(r
                       db.scalars(select(User).where(User.role == "employee", User.is_active)).all(),
                       db.scalars(select(Client).where(~Client.is_archived)).all(),
                       office_today())
+
+
+GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+_EXT = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg", "audio/wav": "wav"}
+
+
+@router.get("/engine")
+def engine(admin: User = Depends(require_admin)):
+    return {"cloud": bool(settings.groq_api_key)}
+
+
+def _send(audio: bytes, kind: str, data: dict) -> dict:
+    r = requests.post(GROQ_URL, headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+                      files={"file": (f"speech.{_EXT[kind]}", audio, kind)}, data=data, timeout=20)
+    r.raise_for_status()
+    return r.json()
+
+
+async def _audio(request: Request) -> bytes:
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > 2_000_000:
+            raise HTTPException(413, "Recording is too long")
+    return bytes(body)
+
+
+@router.post("/transcribe")
+def transcribe(request: Request, audio: bytes = Depends(_audio), lang: str = "en",
+               confirm: bool = False, db: Session = Depends(get_db),
+               admin: User = Depends(require_admin)):
+    """Speech to text. The recording is passed on and not stored."""
+    kind = request.headers.get("content-type", "").split(";")[0]
+    if not settings.groq_api_key or kind not in _EXT or lang not in ("en", "hi", "mr") or not audio:
+        raise HTTPException(422, "Speech service is not available for this recording")
+    data = {"model": settings.speech_model, "language": lang, "temperature": "0",
+            "response_format": "verbose_json"}
+    if not confirm:  # never hint the yes/no answer: a hint can be "heard" in plain noise
+        names = db.scalars(select(User.name).where(User.role == "employee", User.is_active))
+        clients = db.scalars(select(Client.name).where(~Client.is_archived))
+        data["prompt"] = f"Staff: {', '.join(names)}. Clients: {', '.join(clients)}."[:500] + \
+            f" Work: {', '.join(CATEGORIES[:6])}."
+    try:
+        result = _send(audio, kind, data)
+    except requests.RequestException:
+        raise HTTPException(502, "The speech service did not respond") from None
+    parts = result.get("segments") or []
+    # unsure it is speech AND unsure of the words; accented speech often fails only one of these
+    noise = bool(parts) and all(p.get("no_speech_prob", 0) > 0.6 and
+                                (confirm or p.get("avg_logprob", -1) < -0.8) for p in parts)
+    return {"text": "" if noise else str(result.get("text", "")).strip()[:500]}

@@ -13,3 +13,4 @@ httpx
 openpyxl
 reportlab
 pywebpush
+requests
