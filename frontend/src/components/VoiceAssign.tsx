@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mic } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +32,7 @@ export function answer(said: string): "yes" | "no" | "unclear" {
 
 export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   const qc = useQueryClient();
+  const service = useQuery({ queryKey: ["voice-engine"], queryFn: () => api<{ cloud: boolean }>("/voice/engine"), staleTime: 60_000 });
   const [open, setOpen] = useState(false);
   const [lang, setLang] = useState<Lang>(() => { try { const v = localStorage.getItem("voice-lang"); return v && v in SAY ? (v as Lang) : "en-IN"; } catch { return "en-IN"; } });
   const [status, setStatus] = useState("");
@@ -40,9 +41,11 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState<Draft & { n: number }>();
   const rec = useRef<Recognition | null>(null);
-  const mic = useRef<Awaited<ReturnType<typeof openMic>> | null>(null);
+  const mic = useRef<Promise<Awaited<ReturnType<typeof openMic>>> | null>(null);
   const cloud = useRef(false);
   const [micName, setMicName] = useState("");
+  const [level, setLevel] = useState(0);
+  const [engine, setEngine] = useState("");
   const turn = useRef(0); // a new or closed conversation makes older steps stop
 
   const say = (text: string, l: Lang) => new Promise<void>((done) => {
@@ -97,6 +100,10 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
         else { setReady(false); done(said.trim()); }
       };
       rec.current = r;
+      // some phones never report back: give up instead of showing "Please wait" for ever
+      const stuck = setTimeout(() => { r.onend = () => {}; r.abort(); setReady(false); fail(new Error("The phone's voice recognition did not respond. Tap Speak again.")); }, 14000);
+      const ended = r.onend;
+      r.onend = () => { clearTimeout(stuck); ended(); };
       try { r.start(); } catch { setReady(false); fail(new Error("Could not start the microphone. Tap Speak again.")); }
     };
     open();
@@ -106,28 +113,30 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     if (!cloud.current) return builtIn(l);
     const mine = turn.current;
     setHeard(""); setReady(false);
-    try {
-      if (!mic.current) {
-        const opened = await openMic();
-        if (mine !== turn.current) { opened.close(); return ""; }
-        mic.current = opened; setMicName(opened.name);
-      }
-    } catch { throw new Error("Allow the microphone for this site, then tap Speak again."); }
-    const audio = await mic.current.turn(() => { setReady(true); navigator.vibrate?.(60); });
+    const opened = await record().catch(() => { throw new Error("Allow the microphone for this site, then tap Speak again."); });
+    if (mine !== turn.current) return "";
+    const audio = await opened.turn(() => { setStatus(""); setReady(true); navigator.vibrate?.(60); }, confirm);
     setReady(false);
-    if (!audio || mine !== turn.current) return "";
+    if (!audio || mine !== turn.current) { if (mine === turn.current) setStatus("No sound was heard."); return ""; }
     setStatus("Understanding…");
     try {
       const said = await transcribe(audio, l, confirm);
-      setStatus(""); setHeard(said);
+      setStatus(said ? "" : "Sound was heard, but no clear words."); setHeard(said);
       return said;
     } catch {
-      cloud.current = false; release();
+      cloud.current = false; release(); setEngine("Phone recognition (the speech service failed)");
       await say("Please repeat that.", "en-IN");
       return builtIn(l);
     }
   }
-  const release = () => { mic.current?.close(); mic.current = null; };
+  const record = () => {
+    if (!mic.current) {
+      mic.current = openMic(setLevel);
+      mic.current.then((m) => setMicName(m.name), () => { mic.current = null; });
+    }
+    return mic.current;
+  };
+  const release = () => { mic.current?.then((m) => m.close(), () => {}); mic.current = null; setLevel(0); };
 
   const understand = (text: string) => api<Draft>("/voice/draft", "POST", { text: text.slice(0, 500) });
   const gaps = (d: Draft) => ([["employee", d.employee_ids.length], ["client", d.client_id], ["category", d.category], ["deadline", d.deadline]] as const).filter(([, v]) => !v).map(([k]) => k);
@@ -140,7 +149,7 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     setBusy(true); setDraft(undefined); setHeard(""); setStatus("");
     try {
       const ask = async (question: string, confirm = false) => { await step(say(question, l)); return step(hear(l, confirm)); };
-      cloud.current = (await step(api<{ cloud: boolean }>("/voice/engine"))).cloud && !!window.MediaRecorder;
+      setEngine(cloud.current ? "Whisper (Groq)" : "Phone recognition");
       let said = await step(hear(l));
       if (said.length < 2) said = await ask(t.ask);
       if (said.length < 2) { await say(t.stop, l); return; }
@@ -190,9 +199,11 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
     setBusy(false); setReady(false);
   }
   function close() { halt(); setOpen(false); setStatus(""); setHeard(""); setDraft(undefined); }
-  function start(l = lang) {
+  async function start(l = lang) {
     halt();
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance("")); // iPhone needs a tap before it will talk
+    cloud.current = !!service.data?.cloud && !!window.MediaRecorder;
+    if (cloud.current) record().catch(() => {}); // open the microphone inside the tap
     converse(l);
   }
 
@@ -201,12 +212,21 @@ export function VoiceAssign({ lookups }: { lookups: Lookups }) {
       <Button size="sm" onClick={() => { setOpen(true); start(); }}><Mic className="size-4" />Speak task</Button>
       <Dialog open={open} onClose={close} title="Assign a task by voice" description="The task is read back to you. Say yes and it is assigned.">
         <div className="grid gap-4 text-center">
-          {busy && (ready
+          {busy && cloud.current && (
+            <div className="rounded-2xl bg-white/5 p-3">
+              <div className="flex h-14 items-center justify-center gap-1" role="meter" aria-label="Microphone level" aria-valuenow={Math.round(level * 100)}>
+                {[0.35, 0.55, 0.75, 0.9, 1, 0.9, 0.75, 0.55, 0.35].map((k, i) => <span key={i} className="w-2 rounded-full bg-cyan transition-all duration-100" style={{ height: `${8 + level * k * 48}px` }} />)}
+              </div>
+              <p className={ready ? "text-lg font-medium text-cyan" : "text-sm text-muted"}>{ready ? "● Recording. Speak now" : "Please wait…"}</p>
+            </div>
+          )}
+          {busy && !cloud.current && (ready
             ? <p className="flex items-center justify-center gap-2 rounded-2xl bg-white/10 py-5 text-xl font-medium text-cyan"><Mic className="size-6 animate-pulse" />Speak now</p>
             : <p className="py-5 text-muted">Please wait…</p>)}
+          {service.data && !service.data.cloud && <p role="alert" className="rounded-2xl border border-magenta/50 p-3 text-sm text-magenta">Basic phone recognition is in use, with no sound bar. For the sound bar and better listening, add GROQ_API_KEY in Render.</p>}
           <p role="status" className="min-h-6 text-cyan">{status}</p>
           {heard && <p className="text-sm text-muted">You said: {heard}</p>}
-          {micName && <p className="text-xs text-muted">Microphone: {micName}</p>}
+          {engine && <p className="text-xs text-muted">Using: {engine}{micName && `. Microphone: ${micName}`}</p>}
           {draft && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-2xl bg-white/5 p-4 text-left text-sm">
               {([

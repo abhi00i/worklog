@@ -130,8 +130,13 @@ with sync_playwright() as p:
     pg.route("**/api/voice/transcribe*", fake)
     pg.goto(B); pg.get_by_label("User ID").fill("CAADMIN01"); pg.get_by_label("Password").fill("demo-pass-2026")
     pg.get_by_role("button", name="Sign in").click()
+    pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="Speak task").click()
-    expect(pg.get_by_text("Task assigned", exact=True)).to_be_visible(timeout=30000)
-    print("clips", clips)
+    expect(pg.get_by_role("meter")).to_be_visible(timeout=3000)
+    pg.wait_for_timeout(600); pg.screenshot(path=f"{S}/15-recording.png")
+    try:
+        expect(pg.get_by_text("Task assigned", exact=True)).to_be_visible(timeout=45000)
+    finally:
+        print("clips", clips, pg.get_by_role("dialog").all_inner_texts())
     br.close()
 print("RECORDER OK; page errors:", errors)
