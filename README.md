@@ -1,87 +1,99 @@
-# CA Firm WorkLog (Phase 1)
+# CA Firm WorkLog
 
-Office work diary with CA review. FastAPI + PostgreSQL + React/TypeScript.
+Office work diary and task management for a Chartered Accountancy firm.
 
-## What is in Phase 1
-- Sign in / sign out, two roles enforced by the server
-- Employee: dashboard, add and edit tasks, diary with filters, submit, correct and resubmit
-- CA: overview, review queue, filters and search, approve, request correction (comment required)
-- Every version and review action is kept; the database refuses to delete history
+## 🎙️ Highlight: assign tasks by voice
 
-Also included: CA screen to add employees and clients.
+The Admin taps **one button** and speaks. The app does the rest.
 
-Not built yet: audit-log viewer, notifications (Phase 2); reports,
-Excel/PDF export, automated backups and restore, advanced analytics (Phase 3).
+> **Admin:** "Asha, TDS for Cedar Foods, tomorrow."
+> **App:** "TDS for Cedar Foods, to Asha, by 1 January. Yes or no?"
+> **Admin:** "Yes."
+> ✅ Task assigned, and Asha gets a notification.
 
-To deploy online, follow [DEPLOY.md](DEPLOY.md).
+*(Names above are fictional.)*
+
+- **Hands-free after one tap:** the task is read back aloud and confirmed by voice
+- **English / Hinglish, हिन्दी and मराठी**
+- **Asks only what is unclear:** employee, client or type of work
+- **Never assigns without a clear "yes"**
+- **No date spoken** means the task is due today
+- **Live sound bar** shows that the microphone is hearing you (with Whisper enabled)
+
+Recognition uses Whisper through Groq when a `GROQ_API_KEY` is set, and the browser's own speech recognition otherwise. Accuracy depends on the device, microphone, accent, background noise and internet connection.
+
+**Privacy:** with Whisper enabled, recordings, employee names and client names are sent to Groq. With browser recognition, audio may be processed by the browser's speech provider. Get the firm's approval before using real client names.
+
+## Features
+
+| Area | What it does |
+|---|---|
+| Roles | Admin/CA and Employee, sign in with User ID and password |
+| Task allotment | Assign, reassign, track progress, review, approve or return |
+| Daily worksheet | Work diary with submit and correction flow |
+| Attendance | Daily marking and records |
+| Calendar | Statutory, firm and personal reminders |
+| Payments | Invoices, receipts and follow-ups |
+| Notifications | Push alerts and a notification centre |
+| Installable app | Android, Windows and iPhone/iPad (Add to Home Screen) |
+| Exports | Excel and PDF |
+
+## Tech stack
+
+React, TypeScript, Vite and Tailwind CSS · FastAPI and SQLAlchemy · PostgreSQL · Web Push · Docker
+
+## Settings
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string (required) |
+| `JWT_SECRET` | Long random text for sign-in sessions (required) |
+| `SETUP_CODE` | Needed once to create the first Admin account |
+| `GROQ_API_KEY` | Optional, better voice recognition |
+| `CRON_KEY` | Optional, for scheduled reminders |
+| `COOKIE_SECURE` | `true` on HTTPS |
+| `OFFICE_TIMEZONE` | For example `Asia/Kolkata` |
+
+Set these on the hosting service. Never commit real values.
+
+## Deploy
+
+`render.yaml` sets up a free Render web service. Use it with a PostgreSQL database such as Neon, enter the settings above, and complete **First-time setup** in the browser.
+
+Free hosting sleeps when idle, so the first visit can take about a minute.
 
 ## Run locally
-Needs Python 3.11+, Node 20+, PostgreSQL 14+.
 
-1. Create the database (in `psql` as the postgres user). Use your own password.
+Needs Python 3.11+, Node 20+ and PostgreSQL 14+.
 
-       CREATE USER worklog WITH PASSWORD 'choose-a-password';
-       CREATE DATABASE worklog OWNER worklog;
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                                # then edit it
+alembic upgrade head
 
-2. Backend
+cd ../frontend
+npm ci && npm run build
 
-       cd backend
-       python -m venv .venv
-       source .venv/bin/activate          # Windows: .venv\Scripts\activate
-       pip install -r requirements.txt
-       cp .env.example .env               # Windows: copy .env.example .env
-       # edit .env: DATABASE_URL and JWT_SECRET
-       alembic upgrade head
+cd ../backend
+uvicorn app.main:app --port 8000
+```
 
-3. Frontend (builds into `frontend/dist`, which the backend serves)
-
-       cd ../frontend
-       npm ci
-       npm run build
-
-4. Start
-
-       cd ../backend
-       uvicorn app.main:app --port 8000
-
-   Open http://localhost:8000
-
-For frontend development run `npm run dev` alongside the backend and open the Vite address.
-
-## Accounts and clients
-**Try it with fictional data** (empty database only):
-
-    DEMO_PASSWORD='at-least-10-chars' python -m app.seed
-    # Windows PowerShell: $env:DEMO_PASSWORD='at-least-10-chars'; python -m app.seed
-
-Sign in as `ca@demo.local` (CA) or `asha@demo.local` (employee).
-
-**For real use**, start from a fresh database, not the demo one:
-
-    python -m app.manage create-user --role admin --name "CA name" --user-id CAADMIN01
-    python -m app.manage create-user --role employee --name "Staff name" --user-id EMP001
-    python -m app.manage add-client "Client name"
+Open http://localhost:8000
 
 ## Tests
-The tests wipe their database, so they need a separate one ending in `_test`:
 
-    CREATE DATABASE worklog_test OWNER worklog;
-    TEST_DATABASE_URL=postgresql+psycopg://worklog:PASSWORD@localhost:5432/worklog_test python -m pytest
+The tests wipe their database, so use a separate one whose name ends in `_test`.
 
-## Backups: not automated yet
-Until Phase 3, take a manual backup daily and keep it on a different machine or drive:
+```bash
+cd backend
+pip install pytest httpx
+TEST_DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/worklog_test python -m pytest
+```
 
-    pg_dump -h localhost -U worklog -Fc -f worklog-YYYY-MM-DD.dump worklog
+## Before using real office records
 
-Restore into a new, empty database (never over the live one), check it, then point
-`DATABASE_URL` at it:
-
-    createdb -h localhost -U postgres -O worklog worklog_restored
-    pg_restore -h localhost -U worklog --no-owner -d worklog_restored worklog-YYYY-MM-DD.dump
-
-## Before using it with real office records
-- Serve it over HTTPS (reverse proxy) and set `COOKIE_SECURE=true`.
-- Delete-protection triggers stop the application and ordinary SQL from removing history.
-  The database owner can still drop them, so backups are essential. Phase 3 should also run
-  the app under a database user that does not own the tables.
-- The sign-in attempt limit is held in memory: run a single server process.
+- Set up and test database backups. Do not run backups from a public repository.
+- Use HTTPS and keep all secrets outside the code.
+- Run a single server process (the sign-in attempt limit is held in memory).
